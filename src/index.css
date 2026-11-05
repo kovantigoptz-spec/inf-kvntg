@@ -1,0 +1,587 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* iOS 27 Liquid Glass — светлая тема */
+    --background: 222 45% 96%;
+    --foreground: 222 35% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 35% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 35% 14%;
+    --primary: 212 100% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 222 40% 96%;
+    --secondary-foreground: 222 45% 22%;
+    --muted: 222 30% 94%;
+    --muted-foreground: 222 12% 42%;
+    --accent: 262 80% 96%;
+    --accent-foreground: 262 60% 32%;
+    --destructive: 3 84% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 222 25% 88%;
+    --input: 222 20% 84%;
+    --ring: 212 100% 50%;
+    --radius: 1.1rem;
+    --sidebar-background: 222 45% 96%;
+    --sidebar-foreground: 222 25% 30%;
+    --sidebar-primary: 212 100% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 222 40% 94%;
+    --sidebar-accent-foreground: 222 45% 22%;
+    --sidebar-border: 222 25% 88%;
+    --sidebar-ring: 212 100% 50%;
+    /* Пружинные кривые анимаций */
+    --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .dark {
+    --background: 222 35% 7%;
+    --foreground: 222 20% 92%;
+    --card: 222 30% 10%;
+    --card-foreground: 222 20% 92%;
+    --popover: 222 30% 10%;
+    --popover-foreground: 222 20% 92%;
+    --primary: 210 100% 60%;
+    --primary-foreground: 222 40% 8%;
+    --secondary: 222 20% 16%;
+    --secondary-foreground: 222 20% 92%;
+    --muted: 222 20% 15%;
+    --muted-foreground: 222 12% 62%;
+    --accent: 262 40% 18%;
+    --accent-foreground: 262 70% 80%;
+    --destructive: 3 70% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 222 15% 20%;
+    --input: 222 15% 22%;
+    --ring: 210 100% 60%;
+    --sidebar-background: 222 30% 10%;
+    --sidebar-foreground: 222 20% 85%;
+    --sidebar-primary: 210 100% 60%;
+    --sidebar-primary-foreground: 222 40% 8%;
+    --sidebar-accent: 222 20% 16%;
+    --sidebar-accent-foreground: 222 20% 92%;
+    --sidebar-border: 222 15% 20%;
+    --sidebar-ring: 210 100% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply text-foreground;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+      "Segoe UI", Roboto, "PT Sans", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    /* Живые «жидкие» подложки за стеклом */
+    background:
+      radial-gradient(1100px 750px at 88% -12%, rgba(120, 119, 255, 0.30), transparent 62%),
+      radial-gradient(850px 650px at -8% 22%, rgba(10, 132, 255, 0.24), transparent 56%),
+      radial-gradient(950px 800px at 52% 112%, rgba(48, 209, 88, 0.16), transparent 60%),
+      radial-gradient(700px 500px at 30% -6%, rgba(255, 159, 10, 0.12), transparent 55%),
+      linear-gradient(180deg, #edf0fb 0%, #f4f3ee 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  .dark body {
+    background:
+      radial-gradient(1100px 750px at 88% -12%, rgba(120, 119, 255, 0.22), transparent 62%),
+      radial-gradient(850px 650px at -8% 22%, rgba(10, 132, 255, 0.18), transparent 56%),
+      radial-gradient(950px 800px at 52% 112%, rgba(48, 209, 88, 0.10), transparent 60%),
+      linear-gradient(180deg, #0b1020 0%, #0e1420 100%);
+  }
+}
+
+/* ===== Liquid Glass: утилиты ===== */
+.glass {
+  background: rgb(255 255 255 / 0.52);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.65);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.85),
+    0 10px 34px -12px rgb(15 35 95 / 0.25);
+}
+.glass-strong {
+  background: rgb(255 255 255 / 0.72);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  backdrop-filter: blur(28px) saturate(200%);
+  border: 1px solid rgb(255 255 255 / 0.8);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.9),
+    0 14px 44px -12px rgb(15 35 95 / 0.3);
+}
+.dark .glass {
+  background: rgb(30 34 52 / 0.55);
+  border-color: rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.12),
+    0 12px 40px -12px rgb(0 0 0 / 0.6);
+}
+.dark .glass-strong {
+  background: rgb(30 34 52 / 0.75);
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+/* Переопределения поверх стандартных классов — весь сайт становится «стеклянным» */
+.bg-card {
+  background-color: rgb(255 255 255 / 0.55);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  backdrop-filter: blur(20px) saturate(175%);
+  border-color: rgb(255 255 255 / 0.6) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.8),
+    0 8px 30px -14px rgb(15 35 95 / 0.22);
+}
+.dark .bg-card {
+  background-color: rgb(30 34 52 / 0.55);
+  border-color: rgb(255 255 255 / 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.1),
+    0 10px 36px -14px rgb(0 0 0 / 0.55);
+}
+.bg-muted {
+  background-color: rgb(235 238 248 / 0.6);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.dark .bg-muted {
+  background-color: rgb(255 255 255 / 0.07);
+}
+.bg-secondary {
+  background-color: rgb(255 255 255 / 0.5);
+  -webkit-backdrop-filter: blur(12px) saturate(170%);
+  backdrop-filter: blur(12px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / 0.55);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.7);
+}
+.dark .bg-secondary {
+  background-color: rgb(255 255 255 / 0.09);
+  border-color: rgb(255 255 255 / 0.14);
+}
+.bg-background {
+  background-color: rgb(255 255 255 / 0.45);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+}
+.dark .bg-background {
+  background-color: rgb(255 255 255 / 0.07);
+}
+.bg-popover {
+  background-color: rgb(255 255 255 / 0.82);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  backdrop-filter: blur(28px) saturate(200%);
+  border-color: rgb(255 255 255 / 0.75) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.9),
+    0 18px 50px -12px rgb(15 35 95 / 0.35);
+}
+.dark .bg-popover {
+  background-color: rgb(34 38 58 / 0.85);
+  border-color: rgb(255 255 255 / 0.16) !important;
+}
+/* Поля ввода и выпадающие списки — стекло */
+input[data-slot="input"] {
+  background: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: blur(12px) saturate(170%);
+  backdrop-filter: blur(12px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / 0.9) !important;
+  outline: 1px solid rgb(148 163 205 / 0.28);
+  border-radius: 0.9rem;
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.95),
+    0 2px 10px -4px rgb(15 35 95 / 0.18);
+  transition: box-shadow 0.35s var(--spring), background-color 0.35s var(--spring), outline-color 0.35s var(--spring);
+}
+input[data-slot="input"]:focus-visible {
+  background: rgb(255 255 255 / 0.92);
+  outline: 1px solid hsl(var(--primary) / 0.5);
+  border-color: hsl(var(--primary) / 0.6) !important;
+  box-shadow:
+    0 0 0 4px hsl(var(--primary) / 0.16),
+    inset 0 1px 0 0 rgb(255 255 255 / 1);
+}
+.dark input[data-slot="input"] {
+  background: rgb(255 255 255 / 0.1);
+  border-color: rgb(255 255 255 / 0.2) !important;
+  outline-color: rgb(255 255 255 / 0.12);
+}
+button[data-slot="select-trigger"] {
+  background: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: blur(12px) saturate(170%);
+  backdrop-filter: blur(12px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / 0.9) !important;
+  outline: 1px solid rgb(148 163 205 / 0.28);
+  border-radius: 0.9rem;
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.95),
+    0 2px 10px -4px rgb(15 35 95 / 0.18);
+  transition: box-shadow 0.35s var(--spring), background-color 0.35s var(--spring), outline-color 0.35s var(--spring);
+}
+button[data-slot="select-trigger"]:hover {
+  background: rgb(255 255 255 / 0.9);
+}
+.dark button[data-slot="select-trigger"] {
+  background: rgb(255 255 255 / 0.1);
+  border-color: rgb(255 255 255 / 0.2) !important;
+  outline-color: rgb(255 255 255 / 0.12);
+}
+/* Панели и карточки — плавное всплытие при наведении */
+[data-slot="card"] {
+  border-radius: 1.6rem;
+  transition: transform 0.45s var(--spring), box-shadow 0.45s var(--spring);
+}
+[data-slot="card"]:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.85),
+    0 18px 44px -14px rgb(15 35 95 / 0.3);
+}
+
+/* ===== Проверка ответа: подсветка поля (перебивает стекло !important) ===== */
+input[data-slot="input"][data-answer="correct"] {
+  border-color: rgb(16 185 129 / 0.95) !important;
+  outline-color: rgb(16 185 129 / 0.5);
+  background-color: rgb(16 185 129 / 0.12) !important;
+  box-shadow:
+    0 0 0 4px rgb(16 185 129 / 0.22),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.95);
+}
+input[data-slot="input"][data-answer="wrong"] {
+  border-color: rgb(239 68 68 / 0.95) !important;
+  outline-color: rgb(239 68 68 / 0.5);
+  background-color: rgb(239 68 68 / 0.1) !important;
+  box-shadow:
+    0 0 0 4px rgb(239 68 68 / 0.22),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.95);
+}
+
+/* ===== Анимации ===== */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(14px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes float-slow {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -14px, 0) rotate(2deg); }
+}
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.anim-in {
+  animation: fade-up 0.6s var(--spring) both;
+}
+.anim-in-1 { animation: fade-up 0.6s var(--spring) 0.05s both; }
+.anim-in-2 { animation: fade-up 0.6s var(--spring) 0.12s both; }
+.anim-in-3 { animation: fade-up 0.6s var(--spring) 0.19s both; }
+.anim-float { animation: float-slow 7s ease-in-out infinite; }
+.anim-float-2 { animation: float-slow 9s ease-in-out 1.2s infinite; }
+.anim-glow { animation: glow-pulse 5s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-in, .anim-in-1, .anim-in-2, .anim-in-3,
+  .anim-float, .anim-float-2, .anim-glow {
+    animation: none;
+  }
+  [data-slot="card"] { transition: none; }
+}
+
+/* ===== Rich text: редактор и отображение условий/решений ===== */
+.rte-content {
+  padding: 0.75rem 1rem;
+  min-height: 8em;
+  outline: none;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+.rte-content:focus-visible {
+  box-shadow: none;
+}
+.task-html {
+  font-size: 0.95rem;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+/* Одинарный межстрочный и межабзацный интервал */
+.rte-content p, .task-html p { margin: 0 0 0.4em; }
+/* В текстовых полях редактора интервалы убраны полностью */
+.rte-content p { margin: 0; }
+.rte-content h1, .rte-content h2, .rte-content h3, .rte-content h4 { margin: 0; }
+.rte-content ul, .rte-content ol { margin: 0; }
+.rte-content blockquote { margin: 0; }
+/* Пробелы в начале строк сохраняются (и в редакторе, и при показе задания) */
+.rte-content p, .task-html p,
+.rte-content li, .task-html li,
+.rte-content td, .task-html td,
+.rte-content th, .task-html th { white-space: pre-wrap; }
+.rte-content h1, .rte-content h2, .task-html h1, .task-html h2 { font-size: 1.25em; font-weight: 600; margin: 0.6em 0 0.3em; }
+.rte-content h3, .rte-content h4, .task-html h3, .task-html h4 { font-size: 1.1em; font-weight: 600; margin: 0.5em 0 0.25em; }
+.rte-content ul, .rte-content ol, .task-html ul, .task-html ol { margin: 0 0 0.4em; padding-left: 1.5em; }
+.rte-content ul, .task-html ul { list-style: disc; }
+.rte-content ol, .task-html ol { list-style: decimal; }
+.rte-content blockquote, .task-html blockquote {
+  margin: 0 0 0.4em;
+  padding: 0.25em 0 0.25em 0.9em;
+  border-left: 3px solid hsl(var(--primary));
+  color: hsl(var(--muted-foreground));
+}
+.rte-content code, .task-html code {
+  background: rgb(120 130 170 / 0.16);
+  border-radius: 0.4rem;
+  padding: 0.1em 0.35em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+.rte-content pre, .task-html pre {
+  background: color-mix(in srgb, hsl(var(--background)) 88%, hsl(0 0% 0%));
+  color: hsl(var(--foreground));
+  border: 1px solid color-mix(in srgb, hsl(var(--foreground)) 14%, transparent);
+  border-radius: 1rem;
+  padding: 0.85em 1.1em;
+  margin: 0 0 0.5em;
+  overflow-x: auto;
+}
+.rte-content pre code, .task-html pre code { background: transparent; padding: 0; color: inherit; }
+.rte-content img, .task-html img { max-width: 100%; border-radius: 0.75rem; margin: 0.5em 0; box-shadow: 0 8px 24px -10px rgb(15 35 95 / 0.35); }
+.rte-content a, .task-html a { color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 2px; }
+.rte-content table, .task-html table {
+  width: auto;
+  max-width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 0.9em;
+  font-size: 0.92em;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  margin: 0 0 0.5em;
+  box-shadow: 0 0 0 1px rgb(148 163 205 / 0.35);
+}
+.rte-content th, .rte-content td, .task-html th, .task-html td {
+  border: 1px solid rgb(148 163 205 / 0.4);
+  padding: 0.4em 0.8em;
+  min-width: 4.5em;
+  text-align: left;
+}
+/* Широкие таблицы условия: таблица становится обёрткой с shrink-to-fit
+   шириной и горизонтальной прокруткой — не вылезает за карточку на мобильных,
+   а рамка/скругление оборачивают саму таблицу, а не весь блок */
+.rte-content table, .task-html table {
+  display: inline-block;
+  vertical-align: top;
+  overflow-x: auto;
+}
+/* Внутри ячеек таблицы интервалы убраны (текст ячеек обёрнут в абзацы) */
+.rte-content td p, .rte-content th p, .task-html td p, .task-html th p { margin: 0; }
+.rte-content td h1, .rte-content td h2, .rte-content td h3, .rte-content td h4,
+.task-html td h1, .task-html td h2, .task-html td h3, .task-html td h4 { margin: 0; }
+.rte-content td ul, .rte-content td ol, .task-html td ul, .task-html td ol { margin: 0; }
+.rte-content td blockquote, .task-html td blockquote { margin: 0; }
+.rte-content td, .rte-content th, .task-html td, .task-html th { line-height: 1.15; }
+.rte-content th, .task-html th {
+  font-weight: 600;
+}
+.rte-content .selectedCell, .rte-content .selectedCell::after { background: hsl(var(--primary) / 0.15); }
+/* Математические формулы KaTeX */
+.math-formula { white-space: nowrap; }
+.task-html .math-formula, .rte-content .math-formula { font-size: 1.05em; }
+.task-html .katex, .rte-content .katex { font-size: 1.05em; }
+/* На узком экране длинные формулы переносятся по атомам;
+   совсем непомещающиеся — скроллятся внутри своего блока, не ломая страницу */
+.task-html .math-formula, .rte-content .math-formula {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+.task-html .math-formula .katex, .rte-content .math-formula .katex { white-space: normal; }
+
+/* ===== Редактор Python: токены подсветки синтаксиса ===== */
+:root {
+  --tok-keyword: #b5179e;
+  --tok-string: #2b8a3e;
+  --tok-comment: #868e96;
+  --tok-number: #d9480f;
+  --tok-function: #1971c2;
+  --tok-type: #e8890c;
+  --tok-atom: #0b7285;
+  --tok-operator: #343a40;
+  --tok-prop: #343a40;
+  --tok-invalid: #fa5252;
+}
+.dark {
+  --tok-keyword: #ff7edb;
+  --tok-string: #7ee787;
+  --tok-comment: #7d8590;
+  --tok-number: #ffa657;
+  --tok-function: #79c0ff;
+  --tok-type: #ffc777;
+  --tok-atom: #56d4dd;
+  --tok-operator: #c9d1d9;
+  --tok-prop: #c9d1d9;
+  --tok-invalid: #ff7b72;
+}
+
+/* ===== Редактор Python: стеклянная CodeMirror-поверхность ===== */
+.glass-editor .cm-editor {
+  height: 100%;
+  background: transparent;
+  color: hsl(var(--foreground));
+}
+.glass-editor .cm-editor.cm-focused { outline: none; }
+.glass-editor .cm-scroller {
+  font-family: var(--ed-font, ui-monospace, monospace);
+  line-height: 1.65;
+  overflow: auto;
+}
+.glass-editor .cm-content {
+  font-family: var(--ed-font, ui-monospace, monospace);
+  font-size: var(--ed-size, 14px);
+  font-weight: var(--ed-weight, 400);
+  caret-color: hsl(var(--primary));
+  padding: 14px 0 30vh 0;
+}
+.glass-editor .cm-line { padding: 0 14px 0 18px; }
+.glass-editor .cm-cursor {
+  border-left: 2px solid hsl(var(--primary));
+  margin-left: -1px;
+}
+.glass-editor .cm-selectionBackground,
+.glass-editor .cm-content ::selection {
+  background: hsl(var(--primary) / 0.2);
+}
+.glass-editor .cm-editor.cm-focused .cm-selectionBackground {
+  background: hsl(var(--primary) / 0.28);
+}
+.glass-editor .cm-gutters {
+  background: transparent;
+  color: hsl(var(--muted-foreground) / 0.75);
+  border-right: 1px solid hsl(var(--border) / 0.55);
+  font-family: var(--ed-font, ui-monospace, monospace);
+  font-size: calc(var(--ed-size, 14px) * 0.82);
+  font-weight: var(--ed-weight, 400);
+}
+.glass-editor .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 16px; min-width: 2.6em; }
+.glass-editor .cm-activeLine { background: hsl(var(--primary) / 0.055); }
+.glass-editor .cm-activeLineGutter {
+  background: hsl(var(--primary) / 0.08);
+  color: hsl(var(--foreground));
+}
+.glass-editor .cm-matchingBracket {
+  background: hsl(var(--primary) / 0.18);
+  outline: none;
+  border-radius: 2px;
+}
+.glass-editor .cm-nonmatchingBracket { background: rgb(255 69 58 / 0.28); border-radius: 2px; }
+.glass-editor .cm-placeholder { color: hsl(var(--muted-foreground) / 0.7); }
+.glass-editor .cm-selectionMatch { background: hsl(var(--primary) / 0.12); }
+/* Автодополнение и подсказки — стекло */
+.glass-editor .cm-tooltip {
+  background: rgb(255 255 255 / 0.92);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgb(255 255 255 / 0.85);
+  border-radius: 1rem;
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.95),
+    0 16px 44px -12px rgb(15 35 95 / 0.4);
+  overflow: hidden;
+}
+.dark .glass-editor .cm-tooltip {
+  background: rgb(34 38 58 / 0.94);
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.1),
+    0 16px 44px -12px rgb(0 0 0 / 0.65);
+}
+.glass-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 4px 10px; }
+.glass-editor .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: hsl(var(--primary) / 0.85);
+  color: hsl(var(--primary-foreground));
+}
+
+/* ===== Выдвижная панель редактора кода ===== */
+.editor-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  width: min(46vw, 700px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.82);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border-left: 1px solid rgb(255 255 255 / 0.8);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.9),
+    -28px 0 70px -24px rgb(15 35 95 / 0.45);
+  animation: drawer-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.dark .editor-drawer {
+  background: rgb(22 26 44 / 0.86);
+  border-left-color: rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.1),
+    -28px 0 70px -24px rgb(0 0 0 / 0.7);
+}
+@keyframes drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+/* Контент страницы уступает место панели */
+.page-shift {
+  transition: margin-right 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.drawer-open .page-shift {
+  margin-right: min(46vw, 700px);
+}
+@media (max-width: 767px) {
+  .editor-drawer { width: 100vw; }
+  body.drawer-open .page-shift { margin-right: 0; }
+}
+
+/* ===== Доска администратора (/admin/board) ===== */
+/* Лист доски: клетчатый фон, светлый лист в светлой теме и тёмный в тёмной */
+.board-sheet {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgb(15 35 95 / 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(15 35 95 / 0.09) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.dark .board-sheet {
+  background-color: #11162a;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.08) 1px, transparent 1px);
+}
+
+/* Размеры шрифта текстовых блоков: execCommand fontSize создаёт <font size="n"> */
+.board-text font[size="1"] { font-size: 12px; }
+.board-text font[size="2"] { font-size: 14px; }
+.board-text font[size="3"] { font-size: 17px; }
+.board-text font[size="4"] { font-size: 21px; }
+.board-text font[size="5"] { font-size: 26px; }
+.board-text font[size="6"] { font-size: 33px; }
+.board-text font[size="7"] { font-size: 42px; }
+
+/* Подсветка синтаксиса Python (GitHub Dark) */
+.tok-k { color: #ff7b72; }   /* ключевые слова */
+.tok-s { color: #a5d6ff; }   /* строки */
+.tok-c { color: #8b949e; font-style: italic; } /* комментарии */
+.tok-n { color: #79c0ff; }   /* числа */
+.tok-d { color: #d2a8ff; }   /* декораторы */
+.tok-f { color: #d2a8ff; }   /* имена функций */
+.tok-b { color: #79c0ff; }   /* встроенные имена */
