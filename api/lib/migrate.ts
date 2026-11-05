@@ -169,6 +169,20 @@ export async function runMigrations() {
       log.info("migrate: создана таблица password_resets");
     }
 
+    // Сохранённые доски администратора (data — mediumtext: JSON с dataURL растрового слоя)
+    if (!(await tableExists(db, "boards"))) {
+      await db.query(`
+        CREATE TABLE \`boards\` (
+          \`id\` bigint unsigned NOT NULL AUTO_INCREMENT,
+          \`name\` varchar(255) NOT NULL,
+          \`data\` mediumtext NOT NULL,
+          \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (\`id\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      log.info("migrate: создана таблица boards");
+    }
+
     // Старые попытки без развёрнутых заданий считаются проверенными
     await db.query(
       `UPDATE homework_attempts SET status = 'graded' WHERE status NOT IN ('graded','submitted')`,

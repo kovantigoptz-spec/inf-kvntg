@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   MousePointer2,
+  Hand,
   PenLine,
   Eraser,
   Square,
@@ -14,9 +15,15 @@ import {
   Underline,
   Trash2,
   Download,
+  Save,
+  FolderOpen,
+  Pencil,
+  Check,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,15 +34,34 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { trpc } from "@/providers/trpc";
 import { highlightPython } from "@/lib/pythonHighlight";
 
 type Point = { x: number; y: number };
 type ShapeMode = "rect" | "ellipse" | "line" | "arrow";
-type Tool = "select" | "draw" | "erase" | ShapeMode | "text" | "code";
+type Tool = "select" | "hand" | "draw" | "erase" | ShapeMode | "text" | "code";
 
 type Shape = { id: number; mode: ShapeMode; from: Point; to: Point; color: string };
 type TextItem = { id: number; x: number; y: number; width: number; html: string };
-type CodeItem = { id: number; x: number; y: number; width: number; code: string };
+type CodeItem = {
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  code: string;
+  /** Явная высота блока (drag за нижний край); без неё — автовысота от числа строк */
+  height?: number;
+  fontSize?: number;
+  bold?: boolean;
+};
 
 type Sel = { kind: "shape" | "text" | "code"; id: number } | null;
 
@@ -61,14 +87,23 @@ const SHAPES: { mode: ShapeMode; label: string; icon: LucideIcon }[] = [
 ];
 
 const SHAPE_TOOLS = new Set<Tool>(["rect", "ellipse", "line", "arrow"]);
+/** id временной фигуры-превью во время drag (рисуется общим эффектом перерисовки) */
+const PREVIEW_ID = -1;
 
-const BOARD_W = 2400;
-const BOARD_H = 1600;
+// Лист 9000×2400 (ширина × высота). Растровые холсты в CSS-разрешении (1 px канваса = 1 px листа):
+// при 2x-DPI полотно превысило бы лимиты canvas и съело бы слишком много памяти.
+const BOARD_W = 9000;
+const BOARD_H = 2400;
+const BLACK = "#1a1a1a";
+/** В тёмной теме лист тёмный — «чёрный» рисуется белым (экспорт тематический: тёмный лист) */
+const effectiveColor = (c: string) => (c === BLACK && document.documentElement.classList.contains("dark") ? "#ffffff" : c);
 const GRID = 24;
 const MARKER_WIDTH = 4;
 const ERASER_WIDTH = 28;
 const TEXT_W = 320;
 const CODE_W = 440;
+const TEXT_PT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36] as const;
+const CODE_FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const;
 
 const DEFAULT_CODE = `def solve(n):
     result = []
@@ -325,7 +360,7 @@ function BoardCode({
   onDragDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onDragMove: (e: React.PointerEvent<HTMLDivElement>) => void;
   onDragUp: (e: React.PointerEvent<HTMLDivElement>) => void;
-  onResizeDown: (e: React.PointerEvent<HTMLDivElement>, id: number, startWidth: number, itemX: number) => void;
+  onResizeDown: (e: React.PointerEvent<HTMLDivElement>, id: number, axis: "x" | "y", startSize: number, itemPos: number) => void;
   onResizeMove: (e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeUp: (e: React.PointerEvent<HTMLDivElement>) => void;
   onChange: (code: string) => void;
@@ -333,6 +368,9 @@ function BoardCode({
 }) {
   const taRef = useRef<HTMLTextAreaElement>(null);
   const focusedRef = useRef(false);
+  const fs = item.fontSize ?? 13;
+  const bodyH = item.height ? Math.max(60, item.height - 38) : undefined; // 38 — шапка и отступы
+  const autoH = Math.round(38 + item.code.split("\n").length * fs * 1.55 + 12);
 
   // Фокус — только после монтирования редактора (эффект гарантированно позже commit-рендера).
   // Флаг focusedRef: в StrictMode эффект вызывается дважды — фокусируем и выделяем код один раз.
@@ -363,44 +401,72 @@ function BoardCode({
         Python
       </span>
       {selected && !editing && (
-        <span className="text-[11px] text-[#8b949e]">двойной клик — правка · правый край — ширина</span>
+        <span className="text-[11px] text-[#8b949e]">двойной клик — правка · правый/нижний край — размер</span>
       )}
-      {editing && <span className="text-[11px] text-[#8b949e]">Esc — готово</span>}
+      {editing && <span className="text-[11px] text-[#8b949e]">клик вне блока или Esc — готово</span>}
     </div>
   );
 
   if (editing) {
     return (
       <div
-        className={`${shell} outline outline-2 outline-[#0055ff]`}
-        style={{ left: item.x, top: item.y, width: item.width }}
+        className={`${shell} flex flex-col outline outline-2 outline-[#0055ff]`}
+        style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
       >
-        {header}
-        <textarea
-          ref={taRef}
-          data-board-edit="code"
-          data-board-item={`code-${item.id}`}
-          className="w-full resize-none bg-transparent px-3 pb-3 pt-1.5 font-mono text-[13px] leading-[1.55] text-[#e6edf3] outline-none"
-          rows={Math.max(4, item.code.split("\n").length + 1)}
-          spellCheck={false}
-          value={item.code}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              e.currentTarget.blur();
-            } else if (e.key === "Tab") {
-              e.preventDefault();
-              const el = e.currentTarget;
-              const { selectionStart: s, selectionEnd: en } = el;
-              const next = `${el.value.slice(0, s)}  ${el.value.slice(en)}`;
-              onChange(next);
-              requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
-            }
-          }}
-          onBlur={(e) => onCommit(item.id, e.currentTarget.value)}
-        />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
+          {header}
+          <textarea
+            ref={(el) => {
+              taRef.current = el;
+              // Не контролируем value через React: иначе каждый onChange перезаписывает DOM
+              // и сбивает каретку (гонка с setSelectionRange после Enter/Tab). Пишем обратно
+              // только при расхождении с DOM (внешнее изменение кода блока), как в BoardText.
+              if (el && el.dataset.codeCache !== item.code) {
+                el.dataset.codeCache = item.code;
+                el.value = item.code;
+              }
+            }}
+            data-board-edit="code"
+            data-board-item={`code-${item.id}`}
+            className="w-full resize-none overflow-y-auto bg-transparent px-3 pb-3 pt-1.5 font-mono leading-[1.55] text-[#e6edf3] outline-none"
+            style={{ fontSize: fs, fontWeight: item.bold ? 700 : 400, height: bodyH }}
+            rows={Math.max(4, item.code.split("\n").length + 1)}
+            spellCheck={false}
+            defaultValue={item.code}
+            onChange={(e) => {
+              e.currentTarget.dataset.codeCache = e.currentTarget.value;
+              onChange(e.currentTarget.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.blur();
+              } else if (e.key === "Enter") {
+                // Автоотступ: новая строка наследует отступ текущей, после «:» добавляются ещё 2 пробела
+                e.preventDefault();
+                const el = e.currentTarget;
+                const { selectionStart: s, selectionEnd: en } = el;
+                const v = el.value;
+                const lineStart = v.lastIndexOf("\n", s - 1) + 1;
+                const line = v.slice(lineStart, s);
+                const indent = /^\s*/.exec(line)?.[0] ?? "";
+                const extra = /:\s*(#.*)?$/.test(line) ? "  " : "";
+                const insertion = `\n${indent}${extra}`;
+                onChange(v.slice(0, s) + insertion + v.slice(en));
+                requestAnimationFrame(() => el.setSelectionRange(s + insertion.length, s + insertion.length));
+              } else if (e.key === "Tab") {
+                e.preventDefault();
+                const el = e.currentTarget;
+                const { selectionStart: s, selectionEnd: en } = el;
+                const next = `${el.value.slice(0, s)}  ${el.value.slice(en)}`;
+                onChange(next);
+                requestAnimationFrame(() => el.setSelectionRange(s + 2, s + 2));
+              }
+            }}
+            onBlur={(e) => onCommit(item.id, e.currentTarget.value)}
+          />
+        </div>
       </div>
     );
   }
@@ -408,8 +474,8 @@ function BoardCode({
   return (
     <div
       data-board-item={`code-${item.id}`}
-      className={`${shell} ${interactive ? ring : ""}`}
-      style={{ left: item.x, top: item.y, width: item.width, pointerEvents: interactive ? "auto" : "none" }}
+      className={`${shell} flex flex-col ${interactive ? ring : ""}`}
+      style={{ left: item.x, top: item.y, width: item.width, height: item.height, pointerEvents: interactive ? "auto" : "none" }}
       onPointerDown={onDragDown}
       onPointerMove={onDragMove}
       onPointerUp={onDragUp}
@@ -418,21 +484,102 @@ function BoardCode({
         onStartEdit();
       }}
     >
-      {header}
-      <pre className="overflow-visible whitespace-pre-wrap px-3 pb-3 pt-1.5 font-mono text-[13px] leading-[1.55]">
-        <code>{highlightPython(item.code)}</code>
-      </pre>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
+        {header}
+        <pre
+          className="overflow-visible whitespace-pre-wrap px-3 pb-3 pt-1.5 font-mono leading-[1.55]"
+          style={{ fontSize: fs, fontWeight: item.bold ? 700 : 400, height: bodyH, overflow: bodyH ? "hidden" : undefined }}
+        >
+          <code>{highlightPython(item.code)}</code>
+        </pre>
+      </div>
       {selected && (
-        <div
-          role="separator"
-          aria-label="Изменить ширину"
-          title="Изменить ширину"
-          className="absolute -right-1.5 top-1/2 h-12 w-3 -translate-y-1/2 cursor-ew-resize rounded-full bg-[#0055ff]"
-          style={{ pointerEvents: "auto" }}
-          onPointerDown={(e) => onResizeDown(e, item.id, item.width, item.x)}
-          onPointerMove={onResizeMove}
-          onPointerUp={onResizeUp}
-        />
+        <>
+          <div
+            role="separator"
+            aria-label="Изменить ширину"
+            title="Изменить ширину"
+            className="absolute -right-1.5 top-1/2 h-12 w-3 -translate-y-1/2 cursor-ew-resize rounded-full bg-[#0055ff]"
+            style={{ pointerEvents: "auto" }}
+            onPointerDown={(e) => onResizeDown(e, item.id, "x", item.width, item.x)}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeUp}
+          />
+          <div
+            role="separator"
+            aria-label="Изменить высоту"
+            title="Изменить высоту"
+            className="absolute -bottom-1.5 left-1/2 h-3 w-12 -translate-x-1/2 cursor-ns-resize rounded-full bg-[#0055ff]"
+            style={{ pointerEvents: "auto" }}
+            onPointerDown={(e) => onResizeDown(e, item.id, "y", item.height ?? autoH, item.y)}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeUp}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+// Выпадающий список кегля в пт. Нативный <select> крадёт фокус у contentEditable —
+// поэтому кастомный список с onMouseDown preventDefault (как у кнопок форматирования).
+function PtDropdown({
+  value,
+  options,
+  label,
+  suffix = "pt",
+  disabled,
+  onPick,
+}: {
+  value: number;
+  options: readonly number[];
+  label: string;
+  suffix?: string;
+  disabled?: boolean;
+  onPick: (v: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => !disabled && setOpen((v) => !v)}
+        disabled={disabled}
+        aria-label={label}
+        aria-expanded={open}
+        title={label}
+        className={`flex h-9 items-center gap-1 rounded-xl px-2 text-sm transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${
+          open ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-white/40 dark:hover:bg-white/10"
+        }`}
+      >
+        <span className="tabular-nums">
+          {value}
+          {suffix}
+        </span>
+      </button>
+      {open && !disabled && (
+        <>
+          <div className="fixed inset-0 z-40" onPointerDown={() => setOpen(false)} aria-hidden />
+          <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-20 overflow-y-auto rounded-xl border border-white/60 bg-white/95 p-1 shadow-lg backdrop-blur-2xl dark:border-white/15 dark:bg-[#101425]/95">
+            {options.map((v) => (
+              <button
+                key={v}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onPick(v);
+                  setOpen(false);
+                }}
+                className={`block w-full rounded-lg px-2 py-1 text-left text-sm tabular-nums transition-colors hover:bg-primary/15 ${
+                  v === value ? "font-semibold text-primary" : ""
+                }`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
@@ -451,36 +598,84 @@ export default function AdminBoard() {
   const [rasterVersion, setRasterVersion] = useState(0);
   const [clearOpen, setClearOpen] = useState(false);
   const [fmt, setFmt] = useState({ b: false, i: false, u: false, size: "3" });
+  const [fontPt, setFontPt] = useState(13); // кегль текущего выделения в пт (для выпадающего списка)
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+
+  // ===== Сохранённые доски =====
+  const [boardId, setBoardId] = useState<number | null>(null); // id открытой доски (null — новая/не сохранённая)
+  const [boardName, setBoardName] = useState(""); // название в диалоге сохранения
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [boardsOpen, setBoardsOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<number | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+
+  const trpcUtils = trpc.useUtils();
+  const boardsList = trpc.boards.list.useQuery(undefined, { enabled: boardsOpen });
+  const createMutation = trpc.boards.create.useMutation({
+    onSuccess: () => trpcUtils.boards.list.invalidate(),
+  });
+  const updateMutation = trpc.boards.update.useMutation({
+    onSuccess: () => trpcUtils.boards.list.invalidate(),
+  });
+  const removeMutation = trpc.boards.remove.useMutation({
+    onSuccess: () => trpcUtils.boards.list.invalidate(),
+  });
+
+  // Тёмная тема — через класс на <html>; следим, чтобы перекрашивать «чёрный» в белый
+  useEffect(() => {
+    const mo = new MutationObserver(() => setDark(document.documentElement.classList.contains("dark")));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, []);
 
   const boardRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const panRef = useRef<{ px: number; py: number; sl: number; st: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const freehandRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
   const lastRef = useRef<Point | null>(null);
   const startRef = useRef<Point | null>(null);
-  const snapshotRef = useRef<ImageData | null>(null);
   const dragShapeRef = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const dragItemRef = useRef<{ kind: "text" | "code"; id: number; dx: number; dy: number } | null>(null);
-  const resizeRef = useRef<{ id: number; startX: number; startW: number; itemX: number } | null>(null);
+  const resizeRef = useRef<{ id: number; axis: "x" | "y"; start: number; startSize: number; itemPos: number } | null>(null);
   const clipboardRef = useRef<Clip | null>(null);
   const pasteCountRef = useRef(0);
   const nextIdRef = useRef(1);
   const selectAllRef = useRef(false);
 
-  const dpr = () => window.devicePixelRatio || 1;
   const editingKind: "text" | "code" | null = texts.some((t) => t.id === editingId)
     ? "text"
     : codes.some((c) => c.id === editingId)
       ? "code"
       : null;
 
-  // Первичная настройка холстов: фиксированный размер листа с учётом dpr
+  // Клик вне редактируемого блока — коммит правки (как альтернатива Esc)
+  useEffect(() => {
+    if (editingId == null) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      const el = boardRef.current?.querySelector<HTMLElement>("[data-board-edit]");
+      if (!el || el.contains(t)) return;
+      if (t.closest("[data-board-toolbar]")) return; // панель инструментов: кнопки форматирования сами берегут фокус
+      (document.activeElement as HTMLElement | null)?.blur();
+      // Клик по самому холсту не должен порождать side-эффекты (рисование, снятие выделения)
+      if (t.closest("canvas")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, [editingId]);
+
+  // Первичная настройка холстов: фиксированный размер листа, 1 px канваса = 1 px листа
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
-    const d = window.devicePixelRatio || 1;
-    c.width = BOARD_W * d;
-    c.height = BOARD_H * d;
+    c.width = BOARD_W;
+    c.height = BOARD_H;
     c.style.width = `${BOARD_W}px`;
     c.style.height = `${BOARD_H}px`;
     const fw = document.createElement("canvas");
@@ -496,12 +691,9 @@ export default function AdminBoard() {
     const fw = freehandRef.current;
     const ctx = c?.getContext("2d");
     if (!c || !fw || !ctx) return;
-    const d = window.devicePixelRatio || 1;
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.save();
-    ctx.scale(d, d);
-    ctx.drawImage(fw, 0, 0, BOARD_W, BOARD_H);
-    for (const s of shapes) strokeShape(ctx, s.mode, s.from, s.to, s.color);
+    ctx.drawImage(fw, 0, 0);
+    for (const s of shapes) strokeShape(ctx, s.mode, s.from, s.to, effectiveColor(s.color));
     const selShape = sel?.kind === "shape" ? shapes.find((s) => s.id === sel.id) : undefined;
     if (selShape) {
       const x0 = Math.min(selShape.from.x, selShape.to.x);
@@ -524,8 +716,7 @@ export default function AdminBoard() {
         ctx.strokeRect(hx - 3.5, hy - 3.5, 7, 7);
       }
     }
-    ctx.restore();
-  }, [shapes, sel, rasterVersion]);
+  }, [shapes, sel, rasterVersion, dark]);
 
   const getPos = (e: React.PointerEvent): Point => {
     const rect = boardRef.current?.getBoundingClientRect();
@@ -561,12 +752,11 @@ export default function AdminBoard() {
   }, []);
 
   const applyBrush = (ctx: CanvasRenderingContext2D) => {
-    const d = dpr();
     ctx.globalCompositeOperation = tool === "erase" ? "destination-out" : "source-over";
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = (tool === "erase" ? ERASER_WIDTH : MARKER_WIDTH) * d;
+    ctx.strokeStyle = effectiveColor(color);
+    ctx.fillStyle = effectiveColor(color);
+    ctx.lineWidth = tool === "erase" ? ERASER_WIDTH : MARKER_WIDTH;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.setLineDash([]);
@@ -622,7 +812,22 @@ export default function AdminBoard() {
       return;
     }
 
+    // Ладонь: захват drag — доска едет за курсором
+    if (tool === "hand") {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      panRef.current = {
+        px: e.clientX,
+        py: e.clientY,
+        sl: scrollRef.current?.scrollLeft ?? 0,
+        st: scrollRef.current?.scrollTop ?? 0,
+      };
+      return;
+    }
+
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    // Клик по пустому месту (не по фигуре и не по тексту/коду) снимает выделение
+    if (!hitTest(shapes, pos, 12) && !hitTestItems(pos)) setSel(null);
 
     if (tool === "select") {
       const hit = hitTest(shapes, pos, 12);
@@ -636,13 +841,15 @@ export default function AdminBoard() {
     }
 
     drawingRef.current = true;
-    lastRef.current = { x: pos.x * dpr(), y: pos.y * dpr() };
+    lastRef.current = pos;
     startRef.current = pos;
 
     if (SHAPE_TOOLS.has(tool)) {
-      const ctx = e.currentTarget.getContext("2d");
-      if (!ctx) return;
-      snapshotRef.current = ctx.getImageData(0, 0, e.currentTarget.width, e.currentTarget.height);
+      // Превью — временная фигура в состоянии: общий эффект перерисовки рисует её живьём
+      const mode = tool as ShapeMode;
+      const col = color;
+      const p = pos;
+      setShapes((prev) => [...prev, { id: PREVIEW_ID, mode, from: p, to: p, color: col }]);
       return;
     }
 
@@ -667,13 +874,21 @@ export default function AdminBoard() {
     if (!fctx) return;
     applyBrush(fctx);
     fctx.beginPath();
-    fctx.arc(pos.x * dpr(), pos.y * dpr(), (tool === "erase" ? ERASER_WIDTH : MARKER_WIDTH) * dpr() * 0.5, 0, Math.PI * 2);
+    fctx.arc(pos.x, pos.y, (tool === "erase" ? ERASER_WIDTH : MARKER_WIDTH) * 0.5, 0, Math.PI * 2);
     fctx.fill();
     setRasterVersion((v) => v + 1);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const pos = getPos(e);
+
+    if (tool === "hand" && panRef.current) {
+      const sc = scrollRef.current;
+      if (!sc) return;
+      sc.scrollLeft = panRef.current.sl - (e.clientX - panRef.current.px);
+      sc.scrollTop = panRef.current.st - (e.clientY - panRef.current.py);
+      return;
+    }
 
     if (tool === "select" && dragShapeRef.current) {
       const drag = dragShapeRef.current;
@@ -689,17 +904,10 @@ export default function AdminBoard() {
 
     if (!drawingRef.current || !lastRef.current) return;
 
-    if (SHAPE_TOOLS.has(tool) && snapshotRef.current && startRef.current) {
-      const ctx = e.currentTarget.getContext("2d");
-      if (!ctx) return;
-      const d = dpr();
-      ctx.putImageData(snapshotRef.current, 0, 0);
-      ctx.save();
-      ctx.scale(d, d);
-      ctx.setLineDash([8, 6]);
-      strokeShape(ctx, tool as ShapeMode, startRef.current, pos, color);
-      ctx.restore();
-      lastRef.current = { x: pos.x * d, y: pos.y * d };
+    if (SHAPE_TOOLS.has(tool) && startRef.current) {
+      const p = pos;
+      setShapes((prev) => prev.map((s) => (s.id === PREVIEW_ID ? { ...s, to: p } : s)));
+      lastRef.current = pos;
       return;
     }
 
@@ -709,34 +917,31 @@ export default function AdminBoard() {
     applyBrush(fctx);
     fctx.beginPath();
     fctx.moveTo(lastRef.current.x, lastRef.current.y);
-    fctx.lineTo(pos.x * dpr(), pos.y * dpr());
+    fctx.lineTo(pos.x, pos.y);
     fctx.stroke();
-    lastRef.current = { x: pos.x * dpr(), y: pos.y * dpr() };
+    lastRef.current = pos;
     setRasterVersion((v) => v + 1);
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (tool === "hand") {
+      panRef.current = null;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      return;
+    }
     if (tool === "select") {
       dragShapeRef.current = null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
       return;
     }
 
-    if (drawingRef.current && SHAPE_TOOLS.has(tool) && snapshotRef.current && startRef.current) {
-      const ctx = e.currentTarget.getContext("2d");
+    if (drawingRef.current && SHAPE_TOOLS.has(tool) && startRef.current) {
       const pos = getPos(e);
       const from = startRef.current;
       const mode = tool as ShapeMode;
-      if (ctx) {
-        const d = dpr();
-        ctx.putImageData(snapshotRef.current, 0, 0);
-        ctx.save();
-        ctx.scale(d, d);
-        strokeShape(ctx, mode, from, pos, color);
-        ctx.restore();
-      }
+      const col = color;
       const id = nextIdRef.current++;
-      setShapes((prev) => [...prev, { id, mode, from, to: pos, color }]);
+      setShapes((prev) => prev.map((s) => (s.id === PREVIEW_ID ? { id, mode, from, to: pos, color: col } : s)));
       setSel({ kind: "shape", id });
       setTool("select");
     }
@@ -748,7 +953,6 @@ export default function AdminBoard() {
     drawingRef.current = false;
     lastRef.current = null;
     startRef.current = null;
-    snapshotRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
@@ -783,19 +987,26 @@ export default function AdminBoard() {
   };
 
   const onResizeDown =
-    (e: React.PointerEvent<HTMLDivElement>, id: number, startWidth: number, itemX: number) => {
+    (e: React.PointerEvent<HTMLDivElement>, id: number, axis: "x" | "y", startSize: number, itemPos: number) => {
       e.preventDefault();
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
-      resizeRef.current = { id, startX: getPos(e).x, startW: startWidth, itemX };
+      const p = getPos(e);
+      resizeRef.current = { id, axis, start: axis === "x" ? p.x : p.y, startSize, itemPos };
     };
 
   const onResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const rz = resizeRef.current;
     if (!rz) return;
     const pos = getPos(e);
-    const width = Math.max(240, Math.min(rz.startW + (pos.x - rz.startX), BOARD_W - rz.itemX - 12));
-    setCodes((prev) => prev.map((c) => (c.id === rz.id ? { ...c, width } : c)));
+    const delta = (rz.axis === "x" ? pos.x : pos.y) - rz.start;
+    if (rz.axis === "x") {
+      const width = Math.max(240, Math.min(rz.startSize + delta, BOARD_W - rz.itemPos - 12));
+      setCodes((prev) => prev.map((c) => (c.id === rz.id ? { ...c, width } : c)));
+    } else {
+      const height = Math.max(90, rz.startSize + delta);
+      setCodes((prev) => prev.map((c) => (c.id === rz.id ? { ...c, height } : c)));
+    }
   };
 
   const onResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -810,7 +1021,7 @@ export default function AdminBoard() {
     setEditingId(id);
   };
 
-  const commitText = (id: number, html: string, text: string) => {
+  const commitText = (id: number, _html: string, text: string) => {
     setEditingId(null);
     if (!text.trim()) setTexts((prev) => prev.filter((t) => t.id !== id));
   };
@@ -830,6 +1041,12 @@ export default function AdminBoard() {
     }
     const update = () => {
       try {
+        // Кегль из span'ов, созданных applyFontPt (queryCommandValue их не видит)
+        const node = getSelection()?.anchorNode;
+        const el = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
+        const styled = el?.closest("[style]") as HTMLElement | null | undefined;
+        const pt = styled?.style.fontSize.match(/^([\d.]+)pt$/)?.[1];
+        if (pt) setFontPt(parseFloat(pt));
         setFmt({
           b: document.queryCommandState("bold"),
           i: document.queryCommandState("italic"),
@@ -853,6 +1070,28 @@ export default function AdminBoard() {
     } catch {
       /* команда не поддерживается */
     }
+  };
+
+  // Кегль в пт: execCommand понимает только 1–7 — ставим 7 и заменяем <font size="7"> на span с font-size в пт.
+  // Обходим список от конца: сначала трогаем самые глубокие font-теги, иначе вложенные продублируются.
+  const applyFontPt = (pt: number) => {
+    const el = boardRef.current?.querySelector<HTMLElement>('[data-board-edit="text"]');
+    if (!el) return;
+    el.focus();
+    try {
+      document.execCommand("fontSize", false, "7");
+    } catch {
+      return;
+    }
+    const fonts = Array.from(el.querySelectorAll("font[size='7']")).reverse();
+    for (const f of fonts) {
+      const span = document.createElement("span");
+      span.style.fontSize = `${pt}pt`;
+      span.innerHTML = f.innerHTML;
+      f.replaceWith(span);
+    }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    setFontPt(pt);
   };
 
   // ===== Буфер обмена, удаление, Esc =====
@@ -967,22 +1206,14 @@ export default function AdminBoard() {
     setRasterVersion((v) => v + 1);
   };
 
-  const exportPng = () => {
+  // Рисует весь лист в контекст: клетка, растр, фигуры, текст, блоки кода.
+  // Экспорт тематический: в тёмной теме лист тёмный, «чёрный» — белым.
+  const paintSheet = (ctx: CanvasRenderingContext2D, darkExp: boolean) => {
     const fw = freehandRef.current;
     if (!fw) return;
-    const S = 2; // экспорт в 2x для чёткости
-    const out = document.createElement("canvas");
-    out.width = BOARD_W * S;
-    out.height = BOARD_H * S;
-    const ctx = out.getContext("2d");
-    if (!ctx) return;
-
-    // Лист и клетка (всегда светлый лист)
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, out.width, out.height);
-    ctx.save();
-    ctx.scale(S, S);
-    ctx.strokeStyle = "rgba(15,35,95,0.09)";
+    ctx.fillStyle = darkExp ? "#0d1117" : "#ffffff";
+    ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+    ctx.strokeStyle = darkExp ? "rgba(255,255,255,0.08)" : "rgba(15,35,95,0.09)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = GRID; x < BOARD_W; x += GRID) {
@@ -996,43 +1227,151 @@ export default function AdminBoard() {
     ctx.stroke();
 
     ctx.drawImage(fw, 0, 0, BOARD_W, BOARD_H);
-    for (const s of shapes) strokeShape(ctx, s.mode, s.from, s.to, s.color);
+    for (const s of shapes) strokeShape(ctx, s.mode, s.from, s.to, effectiveColor(s.color));
 
-    // Текст — экспортируется без форматирования
-    ctx.fillStyle = "#1a1a1a";
-    ctx.font = "17px system-ui, -apple-system, sans-serif";
+    // Текст — без внутритекстового форматирования; базовый кегль из html (пт → px ×1.33)
+    ctx.fillStyle = darkExp ? "#e6edf3" : "#1a1a1a";
     ctx.textBaseline = "top";
     for (const t of texts) {
+      const m = t.html.match(/font-size:\s*(\d+(?:\.\d+)?)pt/);
+      const base = m ? Math.round(parseFloat(m[1]) * 1.33) : 17;
+      ctx.font = `${base}px system-ui, -apple-system, sans-serif`;
       const lines = wrapLines(ctx, htmlToText(t.html), t.width - 12);
-      lines.forEach((line, i) => ctx.fillText(line, t.x + 6, t.y + 4 + i * 22));
+      lines.forEach((line, i) => ctx.fillText(line, t.x + 6, t.y + 4 + i * (base + 5)));
     }
 
-    // Блоки кода — тёмная подложка и моноширинный текст
+    // Блоки кода — тёмная подложка и моноширинный текст (кегль/жирность/высота из настроек блока)
     for (const c of codes) {
-      const lineH = 20;
+      const fs = c.fontSize ?? 13;
+      const lineH = Math.round(fs * 1.55);
       const headerH = 30;
       const pad = 12;
       const lines = c.code.split("\n");
+      const boxH = c.height ?? headerH + lines.length * lineH + pad;
       ctx.fillStyle = "#0d1117";
-      ctx.fillRect(c.x, c.y, c.width, headerH + lines.length * lineH + pad);
+      ctx.fillRect(c.x, c.y, c.width, boxH);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(c.x, c.y, c.width, boxH);
+      ctx.clip();
       ctx.fillStyle = "#d2a8ff";
       ctx.font = "10px system-ui, sans-serif";
       ctx.fillText("PYTHON", c.x + 12, c.y + 10);
       ctx.fillStyle = "#e6edf3";
-      ctx.font = "13px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.font = `${c.bold ? "bold " : ""}${fs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
       lines.forEach((line, i) => ctx.fillText(line, c.x + 12, c.y + headerH + i * lineH));
+      ctx.restore();
     }
-    ctx.restore();
+  };
 
+  const exportPng = () => {
+    const out = document.createElement("canvas");
+    out.width = BOARD_W;
+    out.height = BOARD_H;
+    const ctx = out.getContext("2d");
+    if (!ctx) return;
+    paintSheet(ctx, document.documentElement.classList.contains("dark"));
     out.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "doska.png";
+      a.download = `${boardName.trim() || "doska"}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     }, "image/png");
+  };
+
+  // ===== Сохранение и загрузка досок =====
+
+  /** Снимок состояния: векторные объекты + растровый слой (dataURL) */
+  const serializeBoard = () => ({
+    shapes,
+    texts,
+    codes,
+    raster: freehandRef.current ? freehandRef.current.toDataURL("image/png") : null,
+  });
+
+  const doSave = async () => {
+    const name = boardName.trim();
+    if (!name || createMutation.isPending || updateMutation.isPending) return;
+    const data = serializeBoard();
+    try {
+      if (boardId != null) {
+        await updateMutation.mutateAsync({ id: boardId, name, data });
+      } else {
+        const { id } = await createMutation.mutateAsync({ name, data });
+        setBoardId(id);
+      }
+      setSaveOpen(false);
+    } catch {
+      // Ошибка уже уходит в консоль через onError тRPC; диалог остаётся открытым
+    }
+  };
+
+  const loadBoard = async (id: number) => {
+    try {
+      const row = await trpcUtils.boards.get.fetch({ id });
+      let parsed: { shapes?: Shape[]; texts?: TextItem[]; codes?: CodeItem[]; raster?: string | null } = {};
+      try {
+        parsed = JSON.parse(row.data);
+      } catch {
+        parsed = {};
+      }
+      const sh = parsed.shapes ?? [];
+      const tx = parsed.texts ?? [];
+      const cd = parsed.codes ?? [];
+      setShapes(sh);
+      setTexts(tx);
+      setCodes(cd);
+      setSel(null);
+      setEditingId(null);
+      nextIdRef.current = Math.max(0, ...sh.map((s) => s.id), ...tx.map((t) => t.id), ...cd.map((c) => c.id)) + 1;
+      const fw = freehandRef.current;
+      if (fw) {
+        const fctx = fw.getContext("2d");
+        fctx?.clearRect(0, 0, fw.width, fw.height);
+        if (parsed.raster) {
+          const img = new Image();
+          img.onload = () => {
+            fctx?.drawImage(img, 0, 0);
+            setRasterVersion((v) => v + 1);
+          };
+          img.src = parsed.raster;
+        } else {
+          setRasterVersion((v) => v + 1);
+        }
+      }
+      setBoardId(row.id);
+      setBoardName(row.name);
+      setBoardsOpen(false);
+    } catch {
+      // доска не загрузилась — остаёмся на текущей
+    }
+  };
+
+  const doRename = async () => {
+    const name = renameValue.trim();
+    if (!name || renamingId == null || updateMutation.isPending) return;
+    try {
+      await updateMutation.mutateAsync({ id: renamingId, name });
+      setRenamingId(null);
+      if (boardId === renamingId) setBoardName(name);
+    } catch {
+      // оставляем режим переименования
+    }
+  };
+
+  const doDelete = async () => {
+    if (deleteId == null || removeMutation.isPending) return;
+    const id = deleteId;
+    try {
+      await removeMutation.mutateAsync({ id });
+      setDeleteId(null);
+      if (boardId === id) setBoardId(null);
+    } catch {
+      // оставляем диалог подтверждения
+    }
   };
 
   // ===== Панель инструментов =====
@@ -1071,20 +1410,31 @@ export default function AdminBoard() {
     </button>
   );
 
-  const sizeBtn = (title: string, content: string, size: string) =>
-    fmtBtn(title, fmt.size === size, () => execFmt("fontSize", size), content);
-
   return (
     <div className="mx-auto max-w-[1500px] px-4 py-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Доска</h1>
           <p className="text-sm text-muted-foreground">
-            Инструменты рисования, текст с форматированием и блоки кода Python. Содержимое доски не сохраняется между
-            визитами.
+            Инструменты рисования, текст с форматированием и блоки кода Python. Доски сохраняются под своими
+            названиями и доступны из любого браузера.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() => {
+              if (!boardName.trim()) setBoardName(`Доска ${new Date().toLocaleDateString("ru-RU")}`);
+              setSaveOpen(true);
+            }}
+            title={boardId != null ? `Сохранить изменения доски «${boardName}»` : "Сохранить доску под названием"}
+          >
+            <Save className="h-4 w-4 sm:mr-1" aria-hidden /> <span className="hidden sm:inline">Сохранить доску</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setBoardsOpen(true)} title="Открыть сохранённую доску">
+            <FolderOpen className="h-4 w-4 sm:mr-1" aria-hidden /> <span className="hidden sm:inline">Мои доски</span>
+          </Button>
           <Button variant="outline" size="sm" onClick={exportPng} title="Сохранить доску как PNG (текст — без форматирования)">
             <Download className="h-4 w-4 sm:mr-1" aria-hidden /> <span className="hidden sm:inline">Сохранить PNG</span>
           </Button>
@@ -1094,8 +1444,9 @@ export default function AdminBoard() {
         </div>
       </div>
 
-      <div className={`sticky top-20 z-30 mb-4 flex w-fit max-w-full flex-wrap items-center gap-1 rounded-[1.75rem] px-2 py-1.5 ${LIQUID_GLASS}`}>
+      <div data-board-toolbar className={`sticky top-20 z-30 mb-4 flex w-fit max-w-full flex-wrap items-center gap-1 rounded-[1.75rem] px-2 py-1.5 ${LIQUID_GLASS}`}>
         {toolBtn(tool === "select", "Выделение (клик — выбрать, drag — переместить, двойной клик по тексту/коду — правка)", MousePointer2, () => setTool("select"))}
+        {toolBtn(tool === "hand", "Ладонь (drag — перемещение по доске)", Hand, () => setTool("hand"))}
         {toolBtn(tool === "draw", "Маркер", PenLine, () => setTool("draw"))}
         {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту или коду удаляет объект целиком)", Eraser, () => setTool("erase"))}
         {divider}
@@ -1109,10 +1460,7 @@ export default function AdminBoard() {
         {fmtBtn("Жирный", fmt.b, () => execFmt("bold"), <Bold className="h-4 w-4" aria-hidden />)}
         {fmtBtn("Курсив", fmt.i, () => execFmt("italic"), <Italic className="h-4 w-4" aria-hidden />)}
         {fmtBtn("Подчёркивание", fmt.u, () => execFmt("underline"), <Underline className="h-4 w-4" aria-hidden />)}
-        {sizeBtn("Размер шрифта: мелкий", "S", "2")}
-        {sizeBtn("Размер шрифта: обычный", "M", "3")}
-        {sizeBtn("Размер шрифта: крупный", "L", "5")}
-        {sizeBtn("Размер шрифта: очень крупный", "XL", "7")}
+        <PtDropdown value={fontPt} options={TEXT_PT_SIZES} label="Размер шрифта (пт)" disabled={editingKind !== "text"} onPick={applyFontPt} />
         <div className="flex items-center gap-1" role="group" aria-label="Цвет">
           {COLORS.map((c) => (
             <button
@@ -1131,29 +1479,76 @@ export default function AdminBoard() {
             >
               <span
                 className="size-4 rounded-full shadow-[inset_0_1px_1px_rgb(255_255_255/0.5)]"
-                style={{ backgroundColor: c.value }}
+                style={{ backgroundColor: effectiveColor(c.value) }}
               />
             </button>
           ))}
         </div>
+        {sel?.kind === "code" &&
+          (() => {
+            const c = codes.find((x) => x.id === sel.id);
+            if (!c) return null;
+            return (
+              <>
+                {divider}
+                <PtDropdown
+                  value={c.fontSize ?? 13}
+                  options={CODE_FONT_SIZES}
+                  suffix="px"
+                  label="Размер шрифта кода (px)"
+                  onPick={(fs) => setCodes((prev) => prev.map((x) => (x.id === c.id ? { ...x, fontSize: fs } : x)))}
+                />
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setCodes((prev) => prev.map((x) => (x.id === c.id ? { ...x, bold: !x.bold } : x)))}
+                  aria-pressed={c.bold ?? false}
+                  aria-label="Полужирный шрифт кода"
+                  title="Полужирный шрифт кода"
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-all duration-200 ${
+                    c.bold ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-white/40 dark:hover:bg-white/10"
+                  }`}
+                >
+                  <Bold className="h-4 w-4" aria-hidden />
+                </button>
+              </>
+            );
+          })()}
       </div>
 
       {sel && (
         <div className={`mb-4 w-fit rounded-full px-4 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 ${LIQUID_GLASS}`}>
           Ctrl+C — копировать · Ctrl+X — вырезать · Ctrl+V — вставить · Delete — удалить · двойной клик — правка · Esc
-          — снять выделение
+          или клик по пустому месту — снять выделение
         </div>
       )}
 
       <div className="glass rounded-3xl p-2">
-        <div className="max-h-[calc(100dvh-360px)] min-h-[440px] overflow-auto rounded-2xl">
+        <div
+          ref={scrollRef}
+          className="max-h-[calc(100dvh-360px)] min-h-[440px] overflow-hidden rounded-2xl"
+          onWheel={(e) => {
+            // Скрытые бегунки: скролл колесом и тачпадом работает программно
+            const sc = scrollRef.current;
+            if (!sc) return;
+            sc.scrollLeft += e.deltaX;
+            sc.scrollTop += e.deltaY;
+          }}
+        >
           <div ref={boardRef} className="board-sheet relative" style={{ width: BOARD_W, height: BOARD_H }}>
             <canvas
               ref={canvasRef}
               className="absolute left-0 top-0"
               style={{
                 touchAction: "none",
-                cursor: tool === "select" ? "default" : tool === "text" ? "text" : "crosshair",
+                cursor:
+                  tool === "select"
+                    ? "default"
+                    : tool === "hand"
+                      ? "grab"
+                      : tool === "text"
+                        ? "text"
+                        : "crosshair",
               }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
@@ -1206,11 +1601,130 @@ export default function AdminBoard() {
             <AlertDialogTitle>Очистить доску?</AlertDialogTitle>
             <AlertDialogDescription>
               Все рисунки, фигуры, текстовые блоки и блоки кода будут удалены без возможности восстановления.
+              Сохранённая в базе доска не изменится, пока вы не сохраните её повторно.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Отмена</AlertDialogCancel>
             <AlertDialogAction onClick={clearBoard}>Очистить</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ===== Диалог сохранения доски ===== */}
+      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{boardId != null ? "Сохранить изменения доски" : "Сохранить доску"}</DialogTitle>
+            <DialogDescription>
+              Введите название: доска сохранится на сервере вместе со всеми рисунками, текстом и блоками кода.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={boardName}
+            onChange={(e) => setBoardName(e.target.value)}
+            placeholder="Например: Разбор задачи 12"
+            maxLength={255}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter") doSave();
+            }}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSaveOpen(false)}>
+              Отмена
+            </Button>
+            <Button onClick={doSave} disabled={!boardName.trim() || createMutation.isPending || updateMutation.isPending}>
+              {createMutation.isPending || updateMutation.isPending ? "Сохранение…" : "Сохранить"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== Диалог «Мои доски» ===== */}
+      <Dialog open={boardsOpen} onOpenChange={setBoardsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Мои доски</DialogTitle>
+            <DialogDescription>Сохранённые доски доступны из любого браузера.</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-80 space-y-2 overflow-y-auto">
+            {boardsList.isLoading && <p className="py-4 text-center text-sm text-muted-foreground">Загрузка…</p>}
+            {!boardsList.isLoading && boardsList.data?.length === 0 && (
+              <p className="py-4 text-center text-sm text-muted-foreground">Пока нет сохранённых досок.</p>
+            )}
+            {boardsList.data?.map((b) => (
+              <div key={b.id} className="flex items-center gap-2 rounded-xl border px-3 py-2">
+                {renamingId === b.id ? (
+                  <>
+                    <Input
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      maxLength={255}
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") doRename();
+                        if (e.key === "Escape") setRenamingId(null);
+                      }}
+                    />
+                    <Button size="icon" variant="ghost" onClick={doRename} disabled={!renameValue.trim()} title="Сохранить название" aria-label="Сохранить название">
+                      <Check className="h-4 w-4" aria-hidden />
+                    </Button>
+                    <Button size="icon" variant="ghost" onClick={() => setRenamingId(null)} title="Отмена" aria-label="Отмена">
+                      <X className="h-4 w-4" aria-hidden />
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => loadBoard(b.id)}
+                      className="min-w-0 flex-1 cursor-pointer text-left"
+                      title="Открыть доску"
+                    >
+                      <span className={`block truncate text-sm ${b.id === boardId ? "font-semibold text-primary" : ""}`}>
+                        {b.name}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {new Date(b.updatedAt).toLocaleString("ru-RU")}
+                        {b.id === boardId ? " · открыта сейчас" : ""}
+                      </span>
+                    </button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => {
+                        setRenamingId(b.id);
+                        setRenameValue(b.name);
+                      }}
+                      title="Переименовать"
+                      aria-label="Переименовать"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden />
+                    </Button>
+                    <Button size="icon" variant="ghost" onClick={() => setDeleteId(b.id)} title="Удалить" aria-label="Удалить">
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                    </Button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===== Подтверждение удаления доски ===== */}
+      <AlertDialog open={deleteId != null} onOpenChange={(open) => !open && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить доску?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Сохранённая доска будет удалена без возможности восстановления.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction onClick={doDelete}>Удалить</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

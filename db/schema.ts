@@ -18,6 +18,11 @@ const longblob = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "longblob",
 });
 
+// MEDIUMTEXT для сохранённых досок: растровый слой в dataURL занимает сотни КБ
+const mediumtext = customType<{ data: string; driverData: string }>({
+  dataType: () => "mediumtext",
+});
+
 export const difficultyEnum = mysqlEnum("difficulty", ["easy", "medium", "hard"]);
 export const answerTypeEnum = mysqlEnum("answer_type", ["int", "string", "table"]);
 
@@ -278,6 +283,16 @@ export const submissionFileChunks = mysqlTable("submission_file_chunks", {
   fileKey: varchar("file_key", { length: 500 }).notNull(),
   seq: int("seq").notNull(),
   data: longblob("data").notNull(),
+});
+
+// Сохранённые доски администратора: векторные объекты и растровый слой в JSON
+export const boards = mysqlTable("boards", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  // JSON: { shapes, texts, codes, raster } — raster: dataURL растрового слоя маркера (null — пустой)
+  data: mediumtext("data").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
 
 export const admins = mysqlTable("admins", {
