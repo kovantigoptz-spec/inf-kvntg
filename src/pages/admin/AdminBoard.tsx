@@ -9,6 +9,7 @@ import {
   Minus,
   MoveUpRight,
   Type,
+  Table,
   Code2,
   Bold,
   Italic,
@@ -73,13 +74,27 @@ type CodeItem = {
 
 type ImageItem = { id: number; x: number; y: number; width: number; height: number; src: string };
 
-type Sel = { kind: "shape" | "text" | "code" | "image"; id: number } | null;
+type TableItem = {
+  id: number;
+  x: number;
+  y: number;
+  rows: number;
+  cols: number;
+  /** Ширины столбцов / высоты строк, px; без них — стандартный размер ячейки */
+  colW?: number[];
+  rowH?: number[];
+  /** Текст ячеек (plain text с переносами) */
+  cells: string[][];
+};
+
+type Sel = { kind: "shape" | "text" | "code" | "image" | "table"; id: number } | null;
 
 type Clip =
   | { kind: "shape"; shape: Shape }
   | { kind: "text"; item: TextItem }
   | { kind: "code"; item: CodeItem }
-  | { kind: "image"; item: ImageItem };
+  | { kind: "image"; item: ImageItem }
+  | { kind: "table"; item: TableItem };
 
 // Палитра та же, что в режиме рисования
 const COLORS = [
@@ -115,6 +130,10 @@ const MARKER_WIDTH = 4;
 const ERASER_WIDTH = 28;
 const TEXT_W = 320;
 const CODE_W = 440;
+/** Таблицы: максимум 10 строк × 10 столбцов, базовый размер ячейки */
+const TABLE_MAX = 10;
+const TABLE_CELL_W = 120;
+const TABLE_CELL_H = 44;
 const TEXT_PT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36] as const;
 /** Толщина линии маркера, px (ластик не затрагивается) */
 const MARKER_WIDTHS = [2, 4, 6, 8, 12] as const;
@@ -674,6 +693,157 @@ function BoardImage({
   );
 }
 
+function BoardTable({
+  item,
+  editing,
+  selected,
+  interactive,
+  selectAllRef,
+  editCellRef,
+  onStartEdit,
+  onDragDown,
+  onDragMove,
+  onDragUp,
+  onCellInput,
+  onCommit,
+}: {
+  item: TableItem;
+  editing: boolean;
+  selected: boolean;
+  interactive: boolean;
+  selectAllRef: MutableRefObject<boolean>;
+  editCellRef: MutableRefObject<{ id: number; r: number; c: number } | null>;
+  onStartEdit: (r: number, c: number) => void;
+  onDragDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onDragMove: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onDragUp: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onCellInput: (r: number, c: number, text: string) => void;
+  onCommit: (id: number) => void;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const focusedRef = useRef(false);
+
+  const colW = Array.from({ length: item.cols }, (_, i) => item.colW?.[i] ?? TABLE_CELL_W);
+  const rowH = Array.from({ length: item.rows }, (_, i) => item.rowH?.[i] ?? TABLE_CELL_H);
+  const width = colW.reduce((a, b) => a + b, 0);
+  const height = rowH.reduce((a, b) => a + b, 0);
+
+  // Фокус — только после монтирования редактируемых ячеек (StrictMode: флаг держит однократность)
+  useEffect(() => {
+    if (!editing) {
+      focusedRef.current = false;
+      return;
+    }
+    if (focusedRef.current) return;
+    focusedRef.current = true;
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const pending = editCellRef.current?.id === item.id ? editCellRef.current : null;
+    editCellRef.current = null;
+    const cell = wrap.querySelector<HTMLElement>(
+      `[data-cell="${pending ? `${pending.r}-${pending.c}` : "0-0"}"] [contenteditable]`,
+    );
+    if (!cell) return;
+    cell.focus();
+    if (selectAllRef.current) {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const s = getSelection();
+      s?.removeAllRanges();
+      s?.addRange(range);
+    }
+    selectAllRef.current = false;
+  }, [editing, item.id, selectAllRef, editCellRef]);
+
+  const ring = selected
+    ? "outline outline-2 -outline-offset-1 outline-dashed outline-[#0055ff]"
+    : "hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-dashed hover:outline-[#0055ff]/50";
+
+  return (
+    <div
+      ref={wrapRef}
+      data-board-item={`table-${item.id}`}
+      className={`absolute ${interactive ? ring : ""}`}
+      style={{ left: item.x, top: item.y, width, height, pointerEvents: interactive ? "auto" : "none" }}
+      onPointerDown={onDragDown}
+      onPointerMove={onDragMove}
+      onPointerUp={onDragUp}
+      onDoubleClick={(e) => {
+        e.preventDefault();
+        const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-cell]");
+        const [r, c] = (cell?.dataset.cell ?? "0-0").split("-").map(Number);
+        // Уже в режиме правки: просто переносим фокус в кликнутую ячейку
+        if (editing) {
+          wrapRef.current
+            ?.querySelector<HTMLElement>(`[data-cell="${r}-${c}"] [contenteditable]`)
+            ?.focus();
+          return;
+        }
+        onStartEdit(r || 0, c || 0);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && editing) (document.activeElement as HTMLElement | null)?.blur();
+      }}
+      onBlur={(e) => {
+        if (editing) {
+          const rt = e.relatedTarget as HTMLElement | null;
+          if (rt && wrapRef.current?.contains(rt)) return;
+          onCommit(item.id);
+        }
+      }}
+    >
+      <table className="border-collapse" style={{ width, height }}>
+        <tbody>
+          {item.cells.map((row, r) => (
+            <tr key={r} style={{ height: rowH[r] }}>
+              {row.map((cellText, c) => (
+                <td
+                  key={c}
+                  data-cell={`${r}-${c}`}
+                  style={{ width: colW[c], maxWidth: colW[c] }}
+                  className="align-top border border-[#93a0c4] p-0 dark:border-[#30363d]"
+                >
+                  {editing ? (
+                    <div
+                      data-cell={`${r}-${c}`}
+                      data-board-edit="table"
+                      contentEditable
+                      suppressContentEditableWarning
+                      spellCheck={false}
+                      className="whitespace-pre-wrap break-words px-1.5 py-1 text-[15px] leading-snug outline-none"
+                      style={{ minHeight: rowH[r] - 3 }}
+                      ref={(el) => {
+                        // Не контролируем textContent через React: перезапись DOM сбивает каретку.
+                        // Пишем обратно только при расхождении с DOM (внешнее изменение ячейки).
+                        if (el && el.dataset.cache !== cellText) {
+                          el.dataset.cache = cellText;
+                          el.textContent = cellText;
+                        }
+                      }}
+                      onInput={(e) => {
+                        e.currentTarget.dataset.cache = e.currentTarget.innerText;
+                        onCellInput(r, c, e.currentTarget.innerText);
+                      }}
+                    />
+                  ) : (
+                    <div
+                      data-cell={`${r}-${c}`}
+                      className="whitespace-pre-wrap break-words px-1.5 py-1 text-[15px] leading-snug"
+                      style={{ minHeight: rowH[r] - 3 }}
+                    >
+                      {cellText}
+                    </div>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 // Выпадающий список кегля в пт. Нативный <select> крадёт фокус у contentEditable —
 // поэтому кастомный список с onMouseDown preventDefault (как у кнопок форматирования).
 function PtDropdown({
@@ -745,6 +915,36 @@ function PtDropdown({
   );
 }
 
+// Сетка выбора размера таблицы (как в текстовых редакторах): наведение подсвечивает N×M, клик вставляет
+function TableSizePicker({ onPick }: { onPick: (rows: number, cols: number) => void }) {
+  const [hover, setHover] = useState({ r: 2, c: 2 });
+  return (
+    <div className="p-2" onMouseLeave={() => setHover({ r: 2, c: 2 })}>
+      <div className="mb-1.5 text-center text-xs text-muted-foreground">
+        Вставить таблицу: {hover.r} × {hover.c}
+      </div>
+      <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${TABLE_MAX}, 16px)` }}>
+        {Array.from({ length: TABLE_MAX }, (_, ri) =>
+          Array.from({ length: TABLE_MAX }, (_, ci) => (
+            <button
+              key={`${ri}-${ci}`}
+              type="button"
+              onMouseEnter={() => setHover({ r: ri + 1, c: ci + 1 })}
+              onClick={() => onPick(ri + 1, ci + 1)}
+              aria-label={`Таблица ${ri + 1} × ${ci + 1}`}
+              className={`h-4 w-4 rounded-[3px] border transition-colors ${
+                ri < hover.r && ci < hover.c
+                  ? "border-primary/60 bg-primary/60"
+                  : "border-white/50 bg-white/40 dark:border-white/15 dark:bg-white/5"
+              }`}
+            />
+          )),
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ===== Страница доски =====
 
 export default function AdminBoard() {
@@ -755,6 +955,7 @@ export default function AdminBoard() {
   const [texts, setTexts] = useState<TextItem[]>([]);
   const [codes, setCodes] = useState<CodeItem[]>([]);
   const [images, setImages] = useState<ImageItem[]>([]);
+  const [tables, setTables] = useState<TableItem[]>([]);
   const [sel, setSel] = useState<Sel>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [rasterVersion, setRasterVersion] = useState(0);
@@ -763,6 +964,9 @@ export default function AdminBoard() {
   const [fontPt, setFontPt] = useState(13); // кегль текущего выделения в пт (для выпадающего списка)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   const [cursorOverride, setCursorOverride] = useState<string | null>(null);
+  const [tableMenuOpen, setTableMenuOpen] = useState(false);
+  /** Ячейка, с которой начать правку таблицы (двойной клик по ней) */
+  const editCellRef = useRef<{ id: number; r: number; c: number } | null>(null);
 
   // ===== Сохранённые доски =====
   const [boardId, setBoardId] = useState<number | null>(null); // id открытой доски (null — новая/не сохранённая)
@@ -816,7 +1020,7 @@ export default function AdminBoard() {
   const startRef = useRef<Point | null>(null);
   const dragShapeRef = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const shapeResizeRef = useRef<{ id: number; handle: "nw" | "ne" | "sw" | "se" | "start" | "end"; from: Point; to: Point } | null>(null);
-  const dragItemRef = useRef<{ kind: "text" | "code" | "image"; id: number; dx: number; dy: number } | null>(null);
+  const dragItemRef = useRef<{ kind: "text" | "code" | "image" | "table"; id: number; dx: number; dy: number } | null>(null);
   const imgResizeRef = useRef<{ id: number; start: Point; w0: number; h0: number } | null>(null);
   /** Кэш HTMLImageElement для экспорта PNG (DOM-элементы на доске рисуются браузером, в экспорт — через кэш) */
   const imageCacheRef = useRef(new Map<number, HTMLImageElement>());
@@ -828,11 +1032,13 @@ export default function AdminBoard() {
   const nextIdRef = useRef(1);
   const selectAllRef = useRef(false);
 
-  const editingKind: "text" | "code" | null = texts.some((t) => t.id === editingId)
+  const editingKind: "text" | "code" | "table" | null = texts.some((t) => t.id === editingId)
     ? "text"
     : codes.some((c) => c.id === editingId)
       ? "code"
-      : null;
+      : tables.some((t) => t.id === editingId)
+        ? "table"
+        : null;
 
   // Клик вне редактируемого блока — коммит правки (как альтернатива Esc)
   useEffect(() => {
@@ -841,6 +1047,9 @@ export default function AdminBoard() {
       const t = e.target as HTMLElement;
       const el = boardRef.current?.querySelector<HTMLElement>("[data-board-edit]");
       if (!el || el.contains(t)) return;
+      // Клик внутри того же блока (напр. другая ячейка редактируемой таблицы) — не коммитим
+      const itemEl = el.closest("[data-board-item]");
+      if (itemEl && itemEl.contains(t)) return;
       if (t.closest("[data-board-toolbar]")) return; // панель инструментов: кнопки форматирования сами берегут фокус
       (document.activeElement as HTMLElement | null)?.blur();
       // Клик по самому холсту не должен порождать side-эффекты (рисование, снятие выделения)
@@ -915,13 +1124,13 @@ export default function AdminBoard() {
   };
 
   // Попадание в текст/код/изображение по реальным границам DOM (для ластика)
-  const hitTestItems = (p: Point): { kind: "text" | "code" | "image"; id: number } | null => {
+  const hitTestItems = (p: Point): { kind: "text" | "code" | "image" | "table"; id: number } | null => {
     const board = boardRef.current;
     if (!board) return null;
     const b = board.getBoundingClientRect();
     const px = b.left + p.x;
     const py = b.top + p.y;
-    for (const kind of ["code", "text", "image"] as const) {
+    for (const kind of ["table", "code", "text", "image"] as const) {
       const els = Array.from(board.querySelectorAll<HTMLElement>(`[data-board-item^="${kind}-"]`));
       for (let i = els.length - 1; i >= 0; i--) {
         const r = els[i].getBoundingClientRect();
@@ -934,10 +1143,11 @@ export default function AdminBoard() {
     return null;
   };
 
-  const removeItem = useCallback((kind: "shape" | "text" | "code" | "image", id: number) => {
+  const removeItem = useCallback((kind: "shape" | "text" | "code" | "image" | "table", id: number) => {
     if (kind === "shape") setShapes((prev) => prev.filter((s) => s.id !== id));
     if (kind === "text") setTexts((prev) => prev.filter((t) => t.id !== id));
     if (kind === "code") setCodes((prev) => prev.filter((c) => c.id !== id));
+    if (kind === "table") setTables((prev) => prev.filter((t) => t.id !== id));
     if (kind === "image") {
       setImages((prev) => prev.filter((im) => im.id !== id));
       imageCacheRef.current.delete(id);
@@ -990,6 +1200,30 @@ export default function AdminBoard() {
     };
     setCodes((prev) => [...prev, item]);
     setSel({ kind: "code", id });
+    setEditingId(id);
+    setTool("select");
+    selectAllRef.current = true;
+  };
+
+  const createTable = (rows: number, cols: number) => {
+    const pos = pastePos();
+    const id = nextIdRef.current++;
+    const colW = Array.from({ length: cols }, () => TABLE_CELL_W);
+    const rowH = Array.from({ length: rows }, () => TABLE_CELL_H);
+    const w = colW.reduce((a, b) => a + b, 0);
+    const h = rowH.reduce((a, b) => a + b, 0);
+    const item: TableItem = {
+      id,
+      x: Math.max(8, Math.min(pos.x - w / 2, BOARD_W - w - 16)),
+      y: Math.max(8, Math.min(pos.y - h / 2, BOARD_H - h - 16)),
+      rows,
+      cols,
+      colW,
+      rowH,
+      cells: Array.from({ length: rows }, () => Array.from({ length: cols }, () => "")),
+    };
+    setTables((prev) => [...prev, item]);
+    setSel({ kind: "table", id });
     setEditingId(id);
     setTool("select");
     selectAllRef.current = true;
@@ -1309,7 +1543,7 @@ export default function AdminBoard() {
 
   // ===== Перенос текстовых/кодовых блоков =====
 
-  const onItemDown = (kind: "text" | "code" | "image", item: { id: number; x: number; y: number }) =>
+  const onItemDown = (kind: "text" | "code" | "image" | "table", item: { id: number; x: number; y: number }) =>
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (tool !== "select" || editingId === item.id) return;
       e.preventDefault();
@@ -1329,6 +1563,8 @@ export default function AdminBoard() {
       setTexts((prev) => prev.map((t) => (t.id === drag.id ? { ...t, x: nx, y: ny } : t)));
     } else if (drag.kind === "image") {
       setImages((prev) => prev.map((im) => (im.id === drag.id ? { ...im, x: nx, y: ny } : im)));
+    } else if (drag.kind === "table") {
+      setTables((prev) => prev.map((t) => (t.id === drag.id ? { ...t, x: nx, y: ny } : t)));
     } else {
       setCodes((prev) => prev.map((c) => (c.id === drag.id ? { ...c, x: nx, y: ny } : c)));
     }
@@ -1392,10 +1628,23 @@ export default function AdminBoard() {
 
   // ===== Правка текстовых/кодовых блоков =====
 
-  const startEdit = (kind: "text" | "code", id: number) => {
+  const startEdit = (kind: "text" | "code" | "table", id: number) => {
     setSel({ kind, id });
     setEditingId(id);
   };
+
+  const startEditTableCell = (id: number, r: number, c: number) => {
+    editCellRef.current = { id, r, c };
+    selectAllRef.current = false;
+    startEdit("table", id);
+  };
+
+  const onTableCellInput = (id: number, r: number, c: number, text: string) =>
+    setTables((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, cells: t.cells.map((row, ri) => (ri === r ? row.map((v, ci) => (ci === c ? text : v)) : row)) } : t,
+      ),
+    );
 
   const commitText = (id: number, _html: string, text: string) => {
     setEditingId(null);
@@ -1405,6 +1654,13 @@ export default function AdminBoard() {
   const commitCode = (id: number, code: string) => {
     setEditingId(null);
     if (!code.trim()) setCodes((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const commitTable = (id: number) => {
+    setEditingId(null);
+    const t = tables.find((x) => x.id === id);
+    // Совсем пустая таблица не нужна — убираем
+    if (t && t.cells.every((row) => row.every((c) => !c.trim()))) setTables((prev) => prev.filter((x) => x.id !== id));
   };
 
   // Активное форматирование выделенного текста (поллинг selectionchange)
@@ -1486,6 +1742,10 @@ export default function AdminBoard() {
       const c = codes.find((x) => x.id === sel.id);
       return c ? { kind: "code", item: c } : null;
     }
+    if (sel.kind === "table") {
+      const t = tables.find((x) => x.id === sel.id);
+      return t ? { kind: "table", item: t } : null;
+    }
     const im = images.find((x) => x.id === sel.id);
     return im ? { kind: "image", item: im } : null;
   };
@@ -1523,6 +1783,19 @@ export default function AdminBoard() {
         { ...c, id, x: Math.min(c.x + off, BOARD_W - c.width - 8), y: Math.min(c.y + off, BOARD_H - 40) },
       ]);
       setSel({ kind: "code", id });
+    } else if (clip.kind === "table") {
+      const t = clip.item;
+      const w = (t.colW ?? []).reduce((a, b) => a + b, 0) || t.cols * TABLE_CELL_W;
+      setTables((prev) => [
+        ...prev,
+        {
+          ...structuredClone(t),
+          id,
+          x: Math.min(t.x + off, BOARD_W - w - 8),
+          y: Math.min(t.y + off, BOARD_H - 40),
+        },
+      ]);
+      setSel({ kind: "table", id });
     } else {
       const im = clip.item;
       setImages((prev) => [
@@ -1632,6 +1905,7 @@ export default function AdminBoard() {
     setTexts([]);
     setCodes([]);
     setImages([]);
+    setTables([]);
     imageCacheRef.current.clear();
     setSel(null);
     setEditingId(null);
@@ -1701,6 +1975,58 @@ export default function AdminBoard() {
       lines.forEach((line, i) => ctx.fillText(line, c.x + 12, c.y + headerH + i * lineH));
       ctx.restore();
     }
+
+    // Таблицы — заливка, сетка и текст ячеек (перенос по словам в пределах ячейки)
+    for (const t of tables) {
+      const colW = Array.from({ length: t.cols }, (_, i) => t.colW?.[i] ?? TABLE_CELL_W);
+      const rowH = Array.from({ length: t.rows }, (_, i) => t.rowH?.[i] ?? TABLE_CELL_H);
+      const W = colW.reduce((a, b) => a + b, 0);
+      const H = rowH.reduce((a, b) => a + b, 0);
+      ctx.fillStyle = darkExp ? "#161b22" : "#ffffff";
+      ctx.fillRect(t.x, t.y, W, H);
+      ctx.strokeStyle = darkExp ? "rgba(255,255,255,0.22)" : "rgba(15,35,95,0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      let cx = t.x;
+      for (let i = 0; i <= t.cols; i++) {
+        ctx.moveTo(cx + 0.5, t.y);
+        ctx.lineTo(cx + 0.5, t.y + H);
+        cx += colW[i] ?? 0;
+      }
+      let cy = t.y;
+      for (let i = 0; i <= t.rows; i++) {
+        ctx.moveTo(t.x, cy + 0.5);
+        ctx.lineTo(t.x + W, cy + 0.5);
+        cy += rowH[i] ?? 0;
+      }
+      ctx.stroke();
+
+      const cellFont = 15;
+      const lineH = 20;
+      ctx.font = `${cellFont}px system-ui, -apple-system, sans-serif`;
+      ctx.fillStyle = darkExp ? "#e6edf3" : "#1a1a1a";
+      let yOff = 0;
+      for (let r = 0; r < t.rows; r++) {
+        let xOff = 0;
+        for (let c = 0; c < t.cols; c++) {
+          const text = t.cells[r]?.[c] ?? "";
+          if (text.trim()) {
+            const lines = wrapLines(ctx, text, colW[c] - 12);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(t.x + xOff, t.y + yOff, colW[c], rowH[r]);
+            ctx.clip();
+            lines.forEach((line, li) => {
+              const ly = t.y + yOff + 6 + li * lineH;
+              if (ly + lineH < t.y + yOff + rowH[r] + lineH) ctx.fillText(line, t.x + xOff + 6, ly);
+            });
+            ctx.restore();
+          }
+          xOff += colW[c];
+        }
+        yOff += rowH[r];
+      }
+    }
   };
 
   const exportPng = async () => {
@@ -1741,6 +2067,7 @@ export default function AdminBoard() {
     texts,
     codes,
     images,
+    tables,
     raster: freehandRef.current ? freehandRef.current.toDataURL("image/png") : null,
   });
 
@@ -1782,7 +2109,7 @@ export default function AdminBoard() {
     }, 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shapes, texts, codes, images, rasterVersion]);
+  }, [shapes, texts, codes, images, tables, rasterVersion]);
 
   const loadBoard = async (id: number) => {
     try {
@@ -1792,6 +2119,7 @@ export default function AdminBoard() {
         texts?: TextItem[];
         codes?: CodeItem[];
         images?: ImageItem[];
+        tables?: TableItem[];
         raster?: string | null;
       } = {};
       try {
@@ -1803,15 +2131,17 @@ export default function AdminBoard() {
       const tx = parsed.texts ?? [];
       const cd = parsed.codes ?? [];
       const ims = parsed.images ?? [];
+      const tbs = parsed.tables ?? [];
       setShapes(sh);
       setTexts(tx);
       setCodes(cd);
       setImages(ims);
+      setTables(tbs);
       for (const im of ims) getImageEl(im); // прогреваем кэш для экспорта PNG
       setSel(null);
       setEditingId(null);
       nextIdRef.current =
-        Math.max(0, ...sh.map((s) => s.id), ...tx.map((t) => t.id), ...cd.map((c) => c.id), ...ims.map((im) => im.id)) + 1;
+        Math.max(0, ...sh.map((s) => s.id), ...tx.map((t) => t.id), ...cd.map((c) => c.id), ...ims.map((im) => im.id), ...tbs.map((t) => t.id)) + 1;
       const fw = freehandRef.current;
       if (fw) {
         const fctx = fw.getContext("2d");
@@ -2022,6 +2352,31 @@ export default function AdminBoard() {
         {divider}
         <div className="flex flex-col items-center gap-1">
         {toolBtn(tool === "text", "Текст (клик по доске — создать блок, двойной клик — правка)", Type, () => setTool("text"))}
+        {/* Таблица: сетка выбора размера до 10×10, вставка — в центр видимой области */}
+        <DropdownMenu open={tableMenuOpen} onOpenChange={setTableMenuOpen}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              onMouseDown={(e) => e.preventDefault()}
+              aria-label="Таблица"
+              title="Таблица (до 10 строк × 10 столбцов)"
+            >
+              <Table className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          {/* Авто-фокус на триггер при закрытии меню отключаем: он крадёт фокус у только что
+              вставленной таблицы (редактируемая ячейка теряет фокус → мгновенный коммит и удаление) */}
+          <DropdownMenuContent side="right" align="start" sideOffset={8} onCloseAutoFocus={(e) => e.preventDefault()}>
+            <TableSizePicker
+              onPick={(r, c) => {
+                setTableMenuOpen(false);
+                createTable(r, c);
+              }}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
         </div>
         {divider}
         <div className="flex flex-col items-center gap-1">
@@ -2184,6 +2539,23 @@ export default function AdminBoard() {
                 onResizeUp={onResizeUp}
                 onChange={(code) => setCodes((prev) => prev.map((x) => (x.id === c.id ? { ...x, code } : x)))}
                 onCommit={commitCode}
+              />
+            ))}
+            {tables.map((t) => (
+              <BoardTable
+                key={t.id}
+                item={t}
+                editing={editingId === t.id}
+                selected={sel?.kind === "table" && sel.id === t.id}
+                interactive={tool === "select" || editingId === t.id}
+                selectAllRef={selectAllRef}
+                editCellRef={editCellRef}
+                onStartEdit={(r, c) => startEditTableCell(t.id, r, c)}
+                onDragDown={onItemDown("table", t)}
+                onDragMove={onItemMove}
+                onDragUp={onItemUp}
+                onCellInput={(r, c, text) => onTableCellInput(t.id, r, c, text)}
+                onCommit={commitTable}
               />
             ))}
           </div>

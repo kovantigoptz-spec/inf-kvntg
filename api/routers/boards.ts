@@ -50,6 +50,20 @@ const boardDataSchema = z.object({
       }),
     )
     .default([]), // старые доски без изображений
+  tables: z
+    .array(
+      z.object({
+        id: z.number(),
+        x: z.number(),
+        y: z.number(),
+        rows: z.number().int().min(1).max(10),
+        cols: z.number().int().min(1).max(10),
+        colW: z.array(z.number()).optional(),
+        rowH: z.array(z.number()).optional(),
+        cells: z.array(z.array(z.string())),
+      }),
+    )
+    .default([]), // старые доски без таблиц
   // dataURL растрового слоя маркера (null — слой пуст)
   raster: z.string().nullable(),
 });

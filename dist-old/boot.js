@@ -216228,6 +216228,19 @@ var boardDataSchema = external_exports.object({
     })
   ).default([]),
   // старые доски без изображений
+  tables: external_exports.array(
+    external_exports.object({
+      id: external_exports.number(),
+      x: external_exports.number(),
+      y: external_exports.number(),
+      rows: external_exports.number().int().min(1).max(10),
+      cols: external_exports.number().int().min(1).max(10),
+      colW: external_exports.array(external_exports.number()).optional(),
+      rowH: external_exports.array(external_exports.number()).optional(),
+      cells: external_exports.array(external_exports.array(external_exports.string()))
+    })
+  ).default([]),
+  // старые доски без таблиц
   // dataURL растрового слоя маркера (null — слой пуст)
   raster: external_exports.string().nullable()
 });
