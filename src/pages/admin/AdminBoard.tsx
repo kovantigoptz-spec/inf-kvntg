@@ -20,8 +20,16 @@ import {
   Pencil,
   Check,
   X,
+  Menu,
   type LucideIcon,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -1732,7 +1740,7 @@ export default function AdminBoard() {
     </Button>
   );
 
-  const divider = <div className="mx-1 h-6 w-px bg-white/50 dark:bg-white/10" aria-hidden />;
+  const divider = <div className="my-0.5 h-px w-8 bg-white/50 dark:bg-white/10" aria-hidden />;
 
   const fmtBtn = (title: string, active: boolean, onClick: () => void, content: React.ReactNode) => (
     <button
@@ -1752,55 +1760,76 @@ export default function AdminBoard() {
   );
 
   return (
-    <div className="mx-auto max-w-[1500px] px-4 py-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Доска</h1>
-          <p className="text-sm text-muted-foreground">
-            Инструменты рисования, текст с форматированием, блоки кода Python и вставка из буфера обмена. Доски
-            сохраняются под своими названиями и доступны из любого браузера.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => {
-              if (!boardName.trim()) setBoardName(`Доска ${new Date().toLocaleDateString("ru-RU")}`);
-              setSaveOpen(true);
-            }}
-            title={boardId != null ? `Сохранить изменения доски «${boardName}»` : "Сохранить доску под названием"}
-          >
-            <Save className="h-4 w-4 sm:mr-1" aria-hidden /> <span className="hidden sm:inline">Сохранить доску</span>
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setBoardsOpen(true)} title="Открыть сохранённую доску">
-            <FolderOpen className="h-4 w-4 sm:mr-1" aria-hidden /> <span className="hidden sm:inline">Мои доски</span>
-          </Button>
-          <Button variant="outline" size="sm" onClick={exportPng} title="Сохранить доску как PNG (текст — без форматирования)">
-            <Download className="h-4 w-4 sm:mr-1" aria-hidden /> <span className="hidden sm:inline">Сохранить PNG</span>
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setClearOpen(true)}>
-            <Trash2 className="h-4 w-4 sm:mr-1" aria-hidden /> <span className="hidden sm:inline">Очистить</span>
-          </Button>
-        </div>
-      </div>
-
-      <div data-board-toolbar className={`sticky top-20 z-30 mb-4 flex w-fit max-w-full flex-wrap items-center gap-1 rounded-[1.75rem] px-2 py-1.5 ${LIQUID_GLASS}`}>
-        {toolBtn(tool === "select", "Выделение (клик — выбрать, drag — переместить, двойной клик по тексту/коду — правка)", MousePointer2, () => setTool("select"))}
+    <div className="flex h-[calc(100dvh-96px)] min-h-[540px] gap-3 px-3 py-4">
+      {/* ===== Вертикальная панель инструментов (слева от доски) ===== */}
+      <div
+        data-board-toolbar
+        className={`sticky top-20 z-30 flex w-fit flex-col items-center gap-1 self-start rounded-[1.75rem] px-1.5 py-2 ${LIQUID_GLASS}`}
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              aria-label="Действия с доской"
+              title="Действия с доской: сохранить, мои доски, PNG, очистить"
+            >
+              <Menu className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={8}>
+            <DropdownMenuItem
+              onSelect={() => {
+                if (!boardName.trim()) setBoardName(`Доска ${new Date().toLocaleDateString("ru-RU")}`);
+                setSaveOpen(true);
+              }}
+            >
+              <Save className="h-4 w-4" aria-hidden />
+              Сохранить доску
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setBoardsOpen(true)}>
+              <FolderOpen className="h-4 w-4" aria-hidden />
+              Мои доски
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void exportPng()}>
+              <Download className="h-4 w-4" aria-hidden />
+              Сохранить PNG
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => setClearOpen(true)}
+              className="text-red-600 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden />
+              Очистить
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {divider}
+        <div className="grid grid-cols-2 gap-1">
+          {toolBtn(tool === "select", "Выделение (клик — выбрать, drag — переместить, двойной клик по тексту/коду — правка)", MousePointer2, () => setTool("select"))}
         {toolBtn(tool === "hand", "Ладонь (drag — перемещение по доске)", Hand, () => setTool("hand"))}
         {toolBtn(tool === "draw", "Маркер", PenLine, () => setTool("draw"))}
         {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту, коду или изображению удаляет объект целиком)", Eraser, () => setTool("erase"))}
+        </div>
         {divider}
+        <div className="grid grid-cols-2 gap-1">
         {SHAPES.map(({ mode, label, icon }) => (
           <span key={mode}>{toolBtn(tool === mode, label, icon, () => setTool(mode))}</span>
         ))}
+        </div>
         {divider}
+        <div className="grid grid-cols-2 gap-1">
         {toolBtn(tool === "text", "Текст (клик по доске — создать блок, двойной клик — правка)", Type, () => setTool("text"))}
         {toolBtn(tool === "code", "Блок кода Python (клик по доске — создать, двойной клик — правка)", Code2, () => setTool("code"))}
+        </div>
         {divider}
+        <div className="flex items-center gap-1">
         {fmtBtn("Жирный", fmt.b, () => execFmt("bold"), <Bold className="h-4 w-4" aria-hidden />)}
         {fmtBtn("Курсив", fmt.i, () => execFmt("italic"), <Italic className="h-4 w-4" aria-hidden />)}
         {fmtBtn("Подчёркивание", fmt.u, () => execFmt("underline"), <Underline className="h-4 w-4" aria-hidden />)}
+        </div>
         <PtDropdown value={fontPt} options={TEXT_PT_SIZES} label="Размер шрифта (пт)" disabled={editingKind !== "text"} onPick={applyFontPt} />
         <div className="flex items-center gap-1" role="group" aria-label="Цвет">
           {COLORS.map((c) => (
@@ -1857,17 +1886,11 @@ export default function AdminBoard() {
           })()}
       </div>
 
-      {sel && (
-        <div className={`mb-4 w-fit rounded-full px-4 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 ${LIQUID_GLASS}`}>
-          Ctrl+C — копировать · Ctrl+X — вырезать · Ctrl+V — вставить · Delete — удалить · двойной клик — правка · Esc
-          или клик по пустому месту — снять выделение
-        </div>
-      )}
-
-      <div className="glass rounded-3xl p-2">
+      {/* ===== Область доски ===== */}
+      <div className="glass min-w-0 flex-1 rounded-3xl p-2">
         <div
           ref={scrollRef}
-          className="max-h-[calc(100dvh-360px)] min-h-[440px] overflow-hidden rounded-2xl"
+          className="h-full min-h-[440px] overflow-hidden rounded-2xl"
           onWheel={(e) => {
             // Скрытые бегунки: скролл колесом и тачпадом работает программно
             const sc = scrollRef.current;
