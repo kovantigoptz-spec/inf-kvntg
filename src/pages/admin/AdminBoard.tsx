@@ -101,10 +101,10 @@ const SHAPE_TOOLS = new Set<Tool>(["rect", "ellipse", "line", "arrow"]);
 /** id временной фигуры-превью во время drag (рисуется общим эффектом перерисовки) */
 const PREVIEW_ID = -1;
 
-// Лист 9000×2400 (ширина × высота). Растровые холсты в CSS-разрешении (1 px канваса = 1 px листа):
+// Лист 2400×9000 (ширина × высота, портретная ориентация). Растровые холсты в CSS-разрешении (1 px канваса = 1 px листа):
 // при 2x-DPI полотно превысило бы лимиты canvas и съело бы слишком много памяти.
-const BOARD_W = 9000;
-const BOARD_H = 2400;
+const BOARD_W = 2400;
+const BOARD_H = 9000;
 const BLACK = "#1a1a1a";
 /** В тёмной теме лист тёмный — «чёрный» рисуется белым (экспорт тематический: тёмный лист) */
 const effectiveColor = (c: string) => (c === BLACK && document.documentElement.classList.contains("dark") ? "#ffffff" : c);
@@ -1960,6 +1960,35 @@ export default function AdminBoard() {
         <div className="flex flex-col items-center gap-1">
           {toolBtn(tool === "select", "Выделение (клик — выбрать, drag — переместить, двойной клик по тексту/коду — правка)", MousePointer2, () => setTool("select"))}
         {toolBtn(tool === "hand", "Ладонь (drag — перемещение по доске)", Hand, () => setTool("hand"))}
+        {/* Маркер: толщина линии — внутри кнопки (меню), выбор толщины включает маркер */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant={tool === "draw" ? "default" : "ghost"}
+              size="icon"
+              className="h-9 w-9"
+              onMouseDown={(e) => e.preventDefault()}
+              aria-label="Маркер"
+              title={`Маркер (толщина линии ${markerWidth} px)`}
+            >
+              <PenLine className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={8}>
+            {MARKER_WIDTHS.map((w) => (
+              <DropdownMenuItem
+                key={w}
+                onSelect={() => {
+                  setMarkerWidth(w);
+                  setTool("draw");
+                }}
+              >
+                {w} px
+                {markerWidth === w && <Check className="ml-auto h-4 w-4" aria-hidden />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту, коду или изображению удаляет объект целиком)", Eraser, () => setTool("erase"))}
         </div>
         {divider}
@@ -1993,7 +2022,6 @@ export default function AdminBoard() {
         {divider}
         <div className="flex flex-col items-center gap-1">
         {toolBtn(tool === "text", "Текст (клик по доске — создать блок, двойной клик — правка)", Type, () => setTool("text"))}
-        {toolBtn(tool === "code", "Блок кода Python (клик по доске — создать, двойной клик — правка)", Code2, () => setTool("code"))}
         </div>
         {divider}
         <div className="flex flex-col items-center gap-1">
@@ -2041,23 +2069,15 @@ export default function AdminBoard() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {/* Маркер — под кнопкой цвета: выбор цвета сразу включает рисование */}
-        {toolBtn(tool === "draw", "Маркер", PenLine, () => setTool("draw"))}
-        <PtDropdown
-          value={markerWidth}
-          options={MARKER_WIDTHS}
-          suffix="px"
-          label="Толщина маркера"
-          up
-          onPick={(w) => setMarkerWidth(w)}
-        />
+        {divider}
+        {/* Блок кода — под кнопкой цвета; все инструменты кода — под его кнопкой */}
+        {toolBtn(tool === "code", "Блок кода Python (клик по доске — создать, двойной клик — правка)", Code2, () => setTool("code"))}
         {sel?.kind === "code" &&
           (() => {
             const c = codes.find((x) => x.id === sel.id);
             if (!c) return null;
             return (
               <>
-                {divider}
                 <PtDropdown
                   value={c.fontSize ?? 13}
                   options={CODE_FONT_SIZES}
