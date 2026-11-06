@@ -109,6 +109,8 @@ const BLACK = "#1a1a1a";
 /** В тёмной теме лист тёмный — «чёрный» рисуется белым (экспорт тематический: тёмный лист) */
 const effectiveColor = (c: string) => (c === BLACK && document.documentElement.classList.contains("dark") ? "#ffffff" : c);
 const GRID = 24;
+/** Служебная доска автосохранения: не показывается в «Моих досках», поднимается при входе */
+const AUTOSAVE_NAME = "__autosave__";
 const MARKER_WIDTH = 4;
 const ERASER_WIDTH = 28;
 const TEXT_W = 320;
@@ -184,6 +186,25 @@ function distToSegment(p: Point, a: Point, b: Point): number {
   let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Ручка ресайза выделенной фигуры под указателем (углы рамки; у линий/стрелок — концы) */
+function shapeHandleAt(s: Shape, p: Point): "nw" | "ne" | "sw" | "se" | "start" | "end" | null {
+  const near = (x: number, y: number) => Math.abs(p.x - x) <= 8 && Math.abs(p.y - y) <= 8;
+  if (s.mode === "line" || s.mode === "arrow") {
+    if (near(s.from.x, s.from.y)) return "start";
+    if (near(s.to.x, s.to.y)) return "end";
+    return null;
+  }
+  const x0 = Math.min(s.from.x, s.to.x) - 6;
+  const y0 = Math.min(s.from.y, s.to.y) - 6;
+  const x1 = Math.max(s.from.x, s.to.x) + 6;
+  const y1 = Math.max(s.from.y, s.to.y) + 6;
+  if (near(x0, y0)) return "nw";
+  if (near(x1, y0)) return "ne";
+  if (near(x0, y1)) return "sw";
+  if (near(x1, y1)) return "se";
+  return null;
 }
 
 /** Попадание указателя в фигуру (сверху вниз — последняя нарисованная первой) */
@@ -731,6 +752,7 @@ export default function AdminBoard() {
   const [fmt, setFmt] = useState({ b: false, i: false, u: false, size: "3" });
   const [fontPt, setFontPt] = useState(13); // кегль текущего выделения в пт (для выпадающего списка)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  const [cursorOverride, setCursorOverride] = useState<string | null>(null);
 
   // ===== Сохранённые доски =====
   const [boardId, setBoardId] = useState<number | null>(null); // id открытой доски (null — новая/не сохранённая)
@@ -753,6 +775,20 @@ export default function AdminBoard() {
     onSuccess: () => trpcUtils.boards.list.invalidate(),
   });
 
+  // Автосохранение: служебная доска __autosave__ — доска переживает обновление страницы
+  const autosaveIdRef = useRef<number | null>(null);
+  const hydratedRef = useRef(false); // первичная подгрузка завершена — можно автосохранять
+
+  // При входе поднимаем служебную доску автосохранения (если есть)
+  const initialBoards = trpc.boards.list.useQuery();
+  useEffect(() => {
+    if (!initialBoards.data || hydratedRef.current) return;
+    const auto = initialBoards.data.find((b) => b.name === AUTOSAVE_NAME);
+    hydratedRef.current = true; // одна попытка: не автосохраняем пустую доску раньше времени
+    if (auto) void loadBoard(auto.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBoards.data]);
+
   // Тёмная тема — через класс на <html>; следим, чтобы перекрашивать «чёрный» в белый
   useEffect(() => {
     const mo = new MutationObserver(() => setDark(document.documentElement.classList.contains("dark")));
@@ -769,6 +805,7 @@ export default function AdminBoard() {
   const lastRef = useRef<Point | null>(null);
   const startRef = useRef<Point | null>(null);
   const dragShapeRef = useRef<{ id: number; dx: number; dy: number } | null>(null);
+  const shapeResizeRef = useRef<{ id: number; handle: "nw" | "ne" | "sw" | "se" | "start" | "end"; from: Point; to: Point } | null>(null);
   const dragItemRef = useRef<{ kind: "text" | "code" | "image"; id: number; dx: number; dy: number } | null>(null);
   const imgResizeRef = useRef<{ id: number; start: Point; w0: number; h0: number } | null>(null);
   /** Кэш HTMLImageElement для экспорта PNG (DOM-элементы на доске рисуются браузером, в экспорт — через кэш) */
@@ -842,12 +879,20 @@ export default function AdminBoard() {
       ctx.strokeRect(x0 - 6, y0 - 6, w + 12, h + 12);
       ctx.setLineDash([]);
       ctx.fillStyle = "#ffffff";
-      for (const [hx, hy] of [
-        [x0 - 6, y0 - 6],
-        [x0 + w + 6, y0 - 6],
-        [x0 - 6, y0 + h + 6],
-        [x0 + w + 6, y0 + h + 6],
-      ]) {
+      // У линий/стрелок ручки — на концах, у прямоугольника/овала — по углам рамки
+      const handlePts: [number, number][] =
+        selShape.mode === "line" || selShape.mode === "arrow"
+          ? [
+              [selShape.from.x, selShape.from.y],
+              [selShape.to.x, selShape.to.y],
+            ]
+          : [
+              [x0 - 6, y0 - 6],
+              [x0 + w + 6, y0 - 6],
+              [x0 - 6, y0 + h + 6],
+              [x0 + w + 6, y0 + h + 6],
+            ];
+      for (const [hx, hy] of handlePts) {
         ctx.fillRect(hx - 3.5, hy - 3.5, 7, 7);
         ctx.strokeRect(hx - 3.5, hy - 3.5, 7, 7);
       }
@@ -901,6 +946,9 @@ export default function AdminBoard() {
     ctx.lineJoin = "round";
     ctx.setLineDash([]);
   };
+
+  // Смена инструмента сбрасывает курсор-оверрайд (он живёт только в режиме выделения)
+  useEffect(() => setCursorOverride(null), [tool]);
 
   // ===== Создание текстовых и кодовых блоков =====
   // Фокус обрабатывают сами блоки в эффекте после монтирования редактора
@@ -1067,6 +1115,18 @@ export default function AdminBoard() {
     if (!hitTest(shapes, pos, 12) && !hitTestItems(pos)) setSel(null);
 
     if (tool === "select") {
+      // Ручки ресайза выделенной фигуры проверяем раньше переноса: ручка ближе к краю, чем hitTest
+      if (sel?.kind === "shape") {
+        const cur = shapes.find((x) => x.id === sel.id);
+        if (cur) {
+          const hnd = shapeHandleAt(cur, pos);
+          if (hnd) {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            shapeResizeRef.current = { id: cur.id, handle: hnd, from: { ...cur.from }, to: { ...cur.to } };
+            return;
+          }
+        }
+      }
       const hit = hitTest(shapes, pos, 12);
       if (hit) {
         setSel({ kind: "shape", id: hit.id });
@@ -1128,6 +1188,48 @@ export default function AdminBoard() {
       return;
     }
 
+    if (shapeResizeRef.current) {
+      const rz = shapeResizeRef.current;
+      setShapes((prev) =>
+        prev.map((s) => {
+          if (s.id !== rz.id) return s;
+          if (rz.handle === "start") return { ...s, from: { x: pos.x, y: pos.y } };
+          if (rz.handle === "end") return { ...s, to: { x: pos.x, y: pos.y } };
+          const x0 = Math.min(rz.from.x, rz.to.x);
+          const y0 = Math.min(rz.from.y, rz.to.y);
+          const x1 = Math.max(rz.from.x, rz.to.x);
+          const y1 = Math.max(rz.from.y, rz.to.y);
+          const MIN = 10; // минимальный размер фигуры, px
+          let nx0 = x0,
+            ny0 = y0,
+            nx1 = x1,
+            ny1 = y1;
+          if (rz.handle === "nw" || rz.handle === "sw") nx0 = Math.min(pos.x, x1 - MIN);
+          if (rz.handle === "ne" || rz.handle === "se") nx1 = Math.max(pos.x, x0 + MIN);
+          if (rz.handle === "nw" || rz.handle === "ne") ny0 = Math.min(pos.y, y1 - MIN);
+          if (rz.handle === "sw" || rz.handle === "se") ny1 = Math.max(pos.y, y0 + MIN);
+          return { ...s, from: { x: nx0, y: ny0 }, to: { x: nx1, y: ny1 } };
+        }),
+      );
+      return;
+    }
+
+    if (tool === "select" && !dragShapeRef.current && !shapeResizeRef.current) {
+      // Курсор-обратная связь: ручки ресайза / перенос / пусто
+      const cur = sel?.kind === "shape" ? shapes.find((x) => x.id === sel.id) : undefined;
+      const hnd = cur ? shapeHandleAt(cur, pos) : null;
+      const next = hnd
+        ? hnd === "start" || hnd === "end"
+          ? "move"
+          : hnd === "nw" || hnd === "se"
+            ? "nwse-resize"
+            : "nesw-resize"
+        : hitTest(shapes, pos, 12)
+          ? "move"
+          : "default";
+      if (next !== (cursorOverride ?? "default")) setCursorOverride(next === "default" ? null : next);
+    }
+
     if (tool === "select" && dragShapeRef.current) {
       const drag = dragShapeRef.current;
       const w = shapes.find((s) => s.id === drag.id);
@@ -1169,6 +1271,7 @@ export default function AdminBoard() {
     }
     if (tool === "select") {
       dragShapeRef.current = null;
+      shapeResizeRef.current = null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
       return;
     }
@@ -1648,6 +1751,29 @@ export default function AdminBoard() {
     }
   };
 
+  // Автосохранение на сервер (служебная доска __autosave__) с дебаунсом после последнего изменения
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          const data = serializeBoard();
+          const id = autosaveIdRef.current;
+          if (id != null) {
+            await updateMutation.mutateAsync({ id, name: AUTOSAVE_NAME, data });
+          } else {
+            const created = await createMutation.mutateAsync({ name: AUTOSAVE_NAME, data });
+            autosaveIdRef.current = created.id;
+          }
+        } catch {
+          // сеть/сервер недоступны — следующее изменение попробует снова
+        }
+      })();
+    }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shapes, texts, codes, images, rasterVersion]);
+
   const loadBoard = async (id: number) => {
     try {
       const row = await trpcUtils.boards.get.fetch({ id });
@@ -1680,19 +1806,30 @@ export default function AdminBoard() {
       if (fw) {
         const fctx = fw.getContext("2d");
         fctx?.clearRect(0, 0, fw.width, fw.height);
-        if (parsed.raster) {
-          const img = new Image();
-          img.onload = () => {
-            fctx?.drawImage(img, 0, 0);
-            setRasterVersion((v) => v + 1);
-          };
-          img.src = parsed.raster;
-        } else {
-          setRasterVersion((v) => v + 1);
+        const raster = parsed.raster;
+        if (raster) {
+          // Ждём прорисовки растра: автосохранение должно сериализовать уже готовый слой
+          await new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              fctx?.drawImage(img, 0, 0);
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = raster;
+          });
         }
+        setRasterVersion((v) => v + 1);
       }
-      setBoardId(row.id);
-      setBoardName(row.name);
+      if (row.name === AUTOSAVE_NAME) {
+        // Служебная доска: «Сохранить доску» создаст новую именованную доску
+        autosaveIdRef.current = row.id;
+        setBoardId(null);
+        setBoardName("");
+      } else {
+        setBoardId(row.id);
+        setBoardName(row.name);
+      }
       setBoardsOpen(false);
     } catch {
       // доска не загрузилась — остаёмся на текущей
@@ -1741,6 +1878,9 @@ export default function AdminBoard() {
   );
 
   const divider = <div className="my-0.5 h-px w-8 bg-white/50 dark:bg-white/10" aria-hidden />;
+
+  // В тёмной теме «чёрный» рисуется белым — подпись в палитре показывает честное имя
+  const colorName = (c: (typeof COLORS)[number]) => (c.value === BLACK && dark ? "Белый" : c.label);
 
   const fmtBtn = (title: string, active: boolean, onClick: () => void, content: React.ReactNode) => (
     <button
@@ -1883,7 +2023,7 @@ export default function AdminBoard() {
                   className="size-4 shrink-0 rounded-full shadow-[inset_0_1px_1px_rgb(255_255_255/0.5)]"
                   style={{ backgroundColor: effectiveColor(c.value) }}
                 />
-                {editingKind === "text" ? `Цвет текста: ${c.label}` : c.label}
+                {editingKind === "text" ? `Цвет текста: ${colorName(c)}` : colorName(c)}
                 {editingKind !== "text" && color === c.value && <Check className="ml-auto h-4 w-4" aria-hidden />}
               </DropdownMenuItem>
             ))}
@@ -1942,7 +2082,7 @@ export default function AdminBoard() {
                 touchAction: "none",
                 cursor:
                   tool === "select"
-                    ? "default"
+                    ? (cursorOverride ?? "default")
                     : tool === "hand"
                       ? "grab"
                       : tool === "text"
@@ -2065,10 +2205,10 @@ export default function AdminBoard() {
           </DialogHeader>
           <div className="max-h-80 space-y-2 overflow-y-auto">
             {boardsList.isLoading && <p className="py-4 text-center text-sm text-muted-foreground">Загрузка…</p>}
-            {!boardsList.isLoading && boardsList.data?.length === 0 && (
+            {!boardsList.isLoading && (boardsList.data?.filter((b) => b.name !== AUTOSAVE_NAME).length ?? 0) === 0 && (
               <p className="py-4 text-center text-sm text-muted-foreground">Пока нет сохранённых досок.</p>
             )}
-            {boardsList.data?.map((b) => (
+            {boardsList.data?.filter((b) => b.name !== AUTOSAVE_NAME).map((b) => (
               <div key={b.id} className="flex items-center gap-2 rounded-xl border px-3 py-2">
                 {renamingId === b.id ? (
                   <>
