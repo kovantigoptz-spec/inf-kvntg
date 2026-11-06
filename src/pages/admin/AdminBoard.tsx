@@ -116,6 +116,8 @@ const ERASER_WIDTH = 28;
 const TEXT_W = 320;
 const CODE_W = 440;
 const TEXT_PT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36] as const;
+/** Толщина линии маркера, px (ластик не затрагивается) */
+const MARKER_WIDTHS = [2, 4, 6, 8, 12] as const;
 const CODE_FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const;
 
 const DEFAULT_CODE = `def solve(n):
@@ -680,6 +682,7 @@ function PtDropdown({
   label,
   suffix = "pt",
   disabled,
+  up,
   onPick,
 }: {
   value: number;
@@ -687,6 +690,8 @@ function PtDropdown({
   label: string;
   suffix?: string;
   disabled?: boolean;
+  /** Список открывается вверх (для элементов внизу панели) */
+  up?: boolean;
   onPick: (v: number) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -712,7 +717,11 @@ function PtDropdown({
       {open && !disabled && (
         <>
           <div className="fixed inset-0 z-40" onPointerDown={() => setOpen(false)} aria-hidden />
-          <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-20 overflow-y-auto rounded-xl border border-white/60 bg-white/95 p-1 shadow-lg backdrop-blur-2xl dark:border-white/15 dark:bg-[#101425]/95">
+          <div
+            className={`absolute left-0 z-50 max-h-56 w-20 overflow-y-auto rounded-xl border border-white/60 bg-white/95 p-1 shadow-lg backdrop-blur-2xl dark:border-white/15 dark:bg-[#101425]/95 ${
+              up ? "bottom-full mb-1" : "top-full mt-1"
+            }`}
+          >
             {options.map((v) => (
               <button
                 key={v}
@@ -741,6 +750,7 @@ function PtDropdown({
 export default function AdminBoard() {
   const [tool, setTool] = useState<Tool>("draw");
   const [color, setColor] = useState<string>(COLORS[1].value);
+  const [markerWidth, setMarkerWidth] = useState<number>(MARKER_WIDTH);
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [texts, setTexts] = useState<TextItem[]>([]);
   const [codes, setCodes] = useState<CodeItem[]>([]);
@@ -941,7 +951,7 @@ export default function AdminBoard() {
     ctx.globalAlpha = 1;
     ctx.strokeStyle = effectiveColor(color);
     ctx.fillStyle = effectiveColor(color);
-    ctx.lineWidth = tool === "erase" ? ERASER_WIDTH : MARKER_WIDTH;
+    ctx.lineWidth = tool === "erase" ? ERASER_WIDTH : markerWidth;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.setLineDash([]);
@@ -1171,7 +1181,7 @@ export default function AdminBoard() {
     if (!fctx) return;
     applyBrush(fctx);
     fctx.beginPath();
-    fctx.arc(pos.x, pos.y, (tool === "erase" ? ERASER_WIDTH : MARKER_WIDTH) * 0.5, 0, Math.PI * 2);
+    fctx.arc(pos.x, pos.y, (tool === "erase" ? ERASER_WIDTH : markerWidth) * 0.5, 0, Math.PI * 2);
     fctx.fill();
     setRasterVersion((v) => v + 1);
   };
@@ -1950,7 +1960,6 @@ export default function AdminBoard() {
         <div className="flex flex-col items-center gap-1">
           {toolBtn(tool === "select", "Выделение (клик — выбрать, drag — переместить, двойной клик по тексту/коду — правка)", MousePointer2, () => setTool("select"))}
         {toolBtn(tool === "hand", "Ладонь (drag — перемещение по доске)", Hand, () => setTool("hand"))}
-        {toolBtn(tool === "draw", "Маркер", PenLine, () => setTool("draw"))}
         {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту, коду или изображению удаляет объект целиком)", Eraser, () => setTool("erase"))}
         </div>
         {divider}
@@ -2016,7 +2025,10 @@ export default function AdminBoard() {
                 key={c.value}
                 onSelect={() => {
                   if (editingKind === "text") execFmt("foreColor", c.value);
-                  else setColor(c.value);
+                  else {
+                    setColor(c.value);
+                    setTool("draw"); // выбор цвета сразу включает маркер
+                  }
                 }}
               >
                 <span
@@ -2029,6 +2041,16 @@ export default function AdminBoard() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        {/* Маркер — под кнопкой цвета: выбор цвета сразу включает рисование */}
+        {toolBtn(tool === "draw", "Маркер", PenLine, () => setTool("draw"))}
+        <PtDropdown
+          value={markerWidth}
+          options={MARKER_WIDTHS}
+          suffix="px"
+          label="Толщина маркера"
+          up
+          onPick={(w) => setMarkerWidth(w)}
+        />
         {sel?.kind === "code" &&
           (() => {
             const c = codes.find((x) => x.id === sel.id);
