@@ -1807,31 +1807,31 @@ export default function AdminBoard() {
           </DropdownMenuContent>
         </DropdownMenu>
         {divider}
-        <div className="grid grid-cols-2 gap-1">
+        <div className="flex flex-col items-center gap-1">
           {toolBtn(tool === "select", "Выделение (клик — выбрать, drag — переместить, двойной клик по тексту/коду — правка)", MousePointer2, () => setTool("select"))}
         {toolBtn(tool === "hand", "Ладонь (drag — перемещение по доске)", Hand, () => setTool("hand"))}
         {toolBtn(tool === "draw", "Маркер", PenLine, () => setTool("draw"))}
         {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту, коду или изображению удаляет объект целиком)", Eraser, () => setTool("erase"))}
         </div>
         {divider}
-        <div className="grid grid-cols-2 gap-1">
+        <div className="flex flex-col items-center gap-1">
         {SHAPES.map(({ mode, label, icon }) => (
           <span key={mode}>{toolBtn(tool === mode, label, icon, () => setTool(mode))}</span>
         ))}
         </div>
         {divider}
-        <div className="grid grid-cols-2 gap-1">
+        <div className="flex flex-col items-center gap-1">
         {toolBtn(tool === "text", "Текст (клик по доске — создать блок, двойной клик — правка)", Type, () => setTool("text"))}
         {toolBtn(tool === "code", "Блок кода Python (клик по доске — создать, двойной клик — правка)", Code2, () => setTool("code"))}
         </div>
         {divider}
-        <div className="flex items-center gap-1">
+        <div className="flex flex-col items-center gap-1">
         {fmtBtn("Жирный", fmt.b, () => execFmt("bold"), <Bold className="h-4 w-4" aria-hidden />)}
         {fmtBtn("Курсив", fmt.i, () => execFmt("italic"), <Italic className="h-4 w-4" aria-hidden />)}
         {fmtBtn("Подчёркивание", fmt.u, () => execFmt("underline"), <Underline className="h-4 w-4" aria-hidden />)}
         </div>
         <PtDropdown value={fontPt} options={TEXT_PT_SIZES} label="Размер шрифта (пт)" disabled={editingKind !== "text"} onPick={applyFontPt} />
-        <div className="flex items-center gap-1" role="group" aria-label="Цвет">
+        <div className="flex flex-col items-center gap-1" role="group" aria-label="Цвет">
           {COLORS.map((c) => (
             <button
               key={c.value}
