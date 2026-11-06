@@ -38,6 +38,18 @@ const boardDataSchema = z.object({
       bold: z.boolean().optional(),
     }),
   ),
+  images: z
+    .array(
+      z.object({
+        id: z.number(),
+        x: z.number(),
+        y: z.number(),
+        width: z.number(),
+        height: z.number(),
+        src: z.string(), // dataURL изображения
+      }),
+    )
+    .default([]), // старые доски без изображений
   // dataURL растрового слоя маркера (null — слой пуст)
   raster: z.string().nullable(),
 });

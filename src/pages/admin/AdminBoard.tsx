@@ -63,12 +63,15 @@ type CodeItem = {
   bold?: boolean;
 };
 
-type Sel = { kind: "shape" | "text" | "code"; id: number } | null;
+type ImageItem = { id: number; x: number; y: number; width: number; height: number; src: string };
+
+type Sel = { kind: "shape" | "text" | "code" | "image"; id: number } | null;
 
 type Clip =
   | { kind: "shape"; shape: Shape }
   | { kind: "text"; item: TextItem }
-  | { kind: "code"; item: CodeItem };
+  | { kind: "code"; item: CodeItem }
+  | { kind: "image"; item: ImageItem };
 
 // Палитра та же, что в режиме рисования
 const COLORS = [
@@ -204,6 +207,64 @@ function htmlToText(html: string): string {
   const d = document.createElement("div");
   d.innerHTML = html;
   return d.textContent ?? "";
+}
+
+// ===== Вставка из системного буфера обмена =====
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Обычный текст → безопасный html (переносы строк — <br>) */
+function plainTextToHtml(text: string): string {
+  return escapeHtml(text.replace(/\r\n?/g, "\n")).replace(/\n/g, "<br>");
+}
+
+const isSingleUrl = (s: string) => /^https?:\/\/\S+$/i.test(s);
+
+/** Теги, которые нельзя вставлять на доску из буфера (скрипты, формы, встраивания и т.п.) */
+const PASTE_BLOCKED_TAGS = new Set([
+  "SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "LINK", "META", "BASE", "FORM", "INPUT", "BUTTON",
+  "TEXTAREA", "SELECT", "OPTION", "VIDEO", "AUDIO", "SOURCE", "TRACK", "FRAME", "FRAMESET", "NOSCRIPT",
+  "TEMPLATE", "SVG", "MATH", "HEAD", "HTML", "BODY", "TITLE",
+]);
+
+/** Теги, которые разворачиваем в своё содержимое (сохраняем текст, убираем обёртку) */
+const PASTE_UNWRAP_TAGS = new Set(["SPAN", "FONT", "DIV", "P", "SECTION", "ARTICLE", "MAIN", "HEADER", "FOOTER", "NAV", "CENTER", "FIGURE", "FIGCAPTION", "PICTURE"]);
+
+/** Разрешённые атрибуты: href у ссылок (только безопасные схемы), colspan/rowspan у ячеек таблиц */
+function sanitizePastedHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const clean = (el: Element) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      let keep = false;
+      if (el.tagName === "A" && name === "href") {
+        const v = attr.value.trim().toLowerCase();
+        keep = v.startsWith("http:") || v.startsWith("https:") || v.startsWith("mailto:");
+      } else if ((el.tagName === "TD" || el.tagName === "TH") && (name === "colspan" || name === "rowspan")) {
+        keep = /^\d{1,2}$/.test(attr.value.trim());
+      }
+      if (!keep) el.removeAttribute(attr.name);
+    }
+  };
+  const walk = (root: Element) => {
+    for (const el of Array.from(root.children)) {
+      if (PASTE_BLOCKED_TAGS.has(el.tagName) || el.tagName === "IMG") {
+        el.remove(); // внешние картинки не тащим — изображения вставляются отдельно, файлами
+        continue;
+      }
+      clean(el);
+      if (PASTE_UNWRAP_TAGS.has(el.tagName)) {
+        // Разворачиваем: вставляем детей на место элемента
+        while (el.firstChild) root.insertBefore(el.firstChild, el);
+        el.remove();
+        continue;
+      }
+      walk(el);
+    }
+  };
+  walk(doc.body);
+  return doc.body.innerHTML.trim();
 }
 
 /** Переносит текст по словам под заданную ширину (для экспорта PNG) */
@@ -521,6 +582,67 @@ function BoardCode({
   );
 }
 
+function BoardImage({
+  item,
+  selected,
+  interactive,
+  onDragDown,
+  onDragMove,
+  onDragUp,
+  onResizeDown,
+  onResizeMove,
+  onResizeUp,
+}: {
+  item: ImageItem;
+  selected: boolean;
+  interactive: boolean;
+  onDragDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onDragMove: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onDragUp: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onResizeDown: (e: React.PointerEvent<HTMLDivElement>, item: ImageItem) => void;
+  onResizeMove: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onResizeUp: (e: React.PointerEvent<HTMLDivElement>) => void;
+}) {
+  const ring = selected
+    ? "outline outline-2 -outline-offset-1 outline-dashed outline-[#0055ff]"
+    : "hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-dashed hover:outline-[#0055ff]/50";
+  return (
+    <div
+      data-board-item={`image-${item.id}`}
+      className={`absolute ${interactive ? ring : ""}`}
+      style={{
+        left: item.x,
+        top: item.y,
+        width: item.width,
+        height: item.height,
+        pointerEvents: interactive ? "auto" : "none",
+      }}
+      onPointerDown={onDragDown}
+      onPointerMove={onDragMove}
+      onPointerUp={onDragUp}
+    >
+      <img
+        src={item.src}
+        alt="Вставленное изображение"
+        draggable={false}
+        className="h-full w-full rounded-md shadow-md select-none"
+      />
+      {selected && (
+        <div
+          role="separator"
+          aria-label="Изменить размер"
+          title="Изменить размер (пропорции сохраняются)"
+          className="absolute -bottom-1.5 -right-1.5 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-[#0055ff] shadow"
+          style={{ pointerEvents: "auto" }}
+          onPointerDown={(e) => onResizeDown(e, item)}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeUp}
+        />
+      )}
+    </div>
+  );
+}
+
 // Выпадающий список кегля в пт. Нативный <select> крадёт фокус у contentEditable —
 // поэтому кастомный список с onMouseDown preventDefault (как у кнопок форматирования).
 function PtDropdown({
@@ -593,6 +715,7 @@ export default function AdminBoard() {
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [texts, setTexts] = useState<TextItem[]>([]);
   const [codes, setCodes] = useState<CodeItem[]>([]);
+  const [images, setImages] = useState<ImageItem[]>([]);
   const [sel, setSel] = useState<Sel>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [rasterVersion, setRasterVersion] = useState(0);
@@ -638,7 +761,12 @@ export default function AdminBoard() {
   const lastRef = useRef<Point | null>(null);
   const startRef = useRef<Point | null>(null);
   const dragShapeRef = useRef<{ id: number; dx: number; dy: number } | null>(null);
-  const dragItemRef = useRef<{ kind: "text" | "code"; id: number; dx: number; dy: number } | null>(null);
+  const dragItemRef = useRef<{ kind: "text" | "code" | "image"; id: number; dx: number; dy: number } | null>(null);
+  const imgResizeRef = useRef<{ id: number; start: Point; w0: number; h0: number } | null>(null);
+  /** Кэш HTMLImageElement для экспорта PNG (DOM-элементы на доске рисуются браузером, в экспорт — через кэш) */
+  const imageCacheRef = useRef(new Map<number, HTMLImageElement>());
+  /** Последняя позиция указателя на листе — сюда вставляется содержимое буфера обмена */
+  const mouseRef = useRef<Point | null>(null);
   const resizeRef = useRef<{ id: number; axis: "x" | "y"; start: number; startSize: number; itemPos: number } | null>(null);
   const clipboardRef = useRef<Clip | null>(null);
   const pasteCountRef = useRef(0);
@@ -723,14 +851,14 @@ export default function AdminBoard() {
     return rect ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : { x: 0, y: 0 };
   };
 
-  // Попадание в текст/код по реальным границам DOM (для ластика)
-  const hitTestItems = (p: Point): { kind: "text" | "code"; id: number } | null => {
+  // Попадание в текст/код/изображение по реальным границам DOM (для ластика)
+  const hitTestItems = (p: Point): { kind: "text" | "code" | "image"; id: number } | null => {
     const board = boardRef.current;
     if (!board) return null;
     const b = board.getBoundingClientRect();
     const px = b.left + p.x;
     const py = b.top + p.y;
-    for (const kind of ["code", "text"] as const) {
+    for (const kind of ["code", "text", "image"] as const) {
       const els = Array.from(board.querySelectorAll<HTMLElement>(`[data-board-item^="${kind}-"]`));
       for (let i = els.length - 1; i >= 0; i--) {
         const r = els[i].getBoundingClientRect();
@@ -743,10 +871,14 @@ export default function AdminBoard() {
     return null;
   };
 
-  const removeItem = useCallback((kind: "shape" | "text" | "code", id: number) => {
+  const removeItem = useCallback((kind: "shape" | "text" | "code" | "image", id: number) => {
     if (kind === "shape") setShapes((prev) => prev.filter((s) => s.id !== id));
     if (kind === "text") setTexts((prev) => prev.filter((t) => t.id !== id));
     if (kind === "code") setCodes((prev) => prev.filter((c) => c.id !== id));
+    if (kind === "image") {
+      setImages((prev) => prev.filter((im) => im.id !== id));
+      imageCacheRef.current.delete(id);
+    }
     setSel((prev) => (prev && prev.id === id && prev.kind === kind ? null : prev));
     setEditingId((prev) => (prev === id ? null : prev));
   }, []);
@@ -797,11 +929,108 @@ export default function AdminBoard() {
     selectAllRef.current = true;
   };
 
+  // ===== Вставка из системного буфера обмена =====
+
+  const getImageEl = (item: ImageItem): HTMLImageElement => {
+    let el = imageCacheRef.current.get(item.id);
+    if (!el || el.src !== item.src) {
+      el = new Image();
+      el.onload = () => setRasterVersion((v) => v + 1);
+      el.src = item.src;
+      imageCacheRef.current.set(item.id, el);
+    }
+    return el;
+  };
+
+  /** Куда вставлять: под указателем, иначе в центре видимой области листа */
+  const pastePos = (): Point => {
+    if (mouseRef.current) return mouseRef.current;
+    const sc = scrollRef.current;
+    if (sc) return { x: sc.scrollLeft + sc.clientWidth / 2, y: sc.scrollTop + sc.clientHeight / 2 };
+    return { x: BOARD_W / 2, y: BOARD_H / 2 };
+  };
+
+  /** Изображения из буфера (файлы): сжатие до разумного размера, dataURL в объект доски */
+  const insertImages = (files: File[]) => {
+    const base = pastePos();
+    files.forEach((f, i) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result);
+        const probe = new Image();
+        probe.onload = () => {
+          const MAX = 2200; // больший бок не более 2200 px листа
+          let w = probe.naturalWidth || 400;
+          let h = probe.naturalHeight || 300;
+          if (Math.max(w, h) > MAX) {
+            const k = MAX / Math.max(w, h);
+            w = Math.round(w * k);
+            h = Math.round(h * k);
+          }
+          let src = dataUrl;
+          if (src.length > 1_500_000) {
+            // большое фото — пережимаем в JPEG, скриншоты с текстом остаются PNG
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            c.getContext("2d")?.drawImage(probe, 0, 0, w, h);
+            src = c.toDataURL("image/jpeg", 0.85);
+          }
+          const id = nextIdRef.current++;
+          const item: ImageItem = {
+            id,
+            x: Math.max(8, Math.min(base.x + i * 24, BOARD_W - w - 16)),
+            y: Math.max(8, Math.min(base.y + i * 24, BOARD_H - h - 16)),
+            width: w,
+            height: h,
+            src,
+          };
+          setImages((prev) => [...prev, item]);
+          setSel({ kind: "image", id });
+          setTool("select");
+        };
+        probe.src = dataUrl;
+      };
+      reader.readAsDataURL(f);
+    });
+  };
+
+  const PASTE_TEXT_W = 480;
+
+  /** Текст из буфера: форматированный html (очищенный), одиночная ссылка — кликабельной, иначе обычный текст */
+  const insertPastedText = (html: string, plain: string) => {
+    const trimmed = plain.trim();
+    let content: string;
+    if (html.trim()) {
+      content = sanitizePastedHtml(html);
+    } else if (isSingleUrl(trimmed)) {
+      content = `<a href="${escapeHtml(trimmed)}" style="color:#0055ff;text-decoration:underline">${escapeHtml(trimmed)}</a>`;
+    } else {
+      content = plainTextToHtml(plain);
+    }
+    if (!content || !htmlToText(content).trim()) return; // пустая вставка — не создаём блок
+    const pos = pastePos();
+    const id = nextIdRef.current++;
+    setTexts((prev) => [
+      ...prev,
+      {
+        id,
+        x: Math.max(8, Math.min(pos.x, BOARD_W - PASTE_TEXT_W - 16)),
+        y: Math.max(8, Math.min(pos.y, BOARD_H - 60)),
+        width: PASTE_TEXT_W,
+        html: content,
+      },
+    ]);
+    setSel({ kind: "text", id });
+    setTool("select");
+  };
+
   // ===== Указатель по холсту =====
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     const pos = getPos(e);
+    mouseRef.current = pos;
 
     if (tool === "text") {
       createText(pos);
@@ -881,6 +1110,7 @@ export default function AdminBoard() {
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const pos = getPos(e);
+    mouseRef.current = pos;
 
     if (tool === "hand" && panRef.current) {
       const sc = scrollRef.current;
@@ -958,7 +1188,7 @@ export default function AdminBoard() {
 
   // ===== Перенос текстовых/кодовых блоков =====
 
-  const onItemDown = (kind: "text" | "code", item: { id: number; x: number; y: number }) =>
+  const onItemDown = (kind: "text" | "code" | "image", item: { id: number; x: number; y: number }) =>
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (tool !== "select" || editingId === item.id) return;
       e.preventDefault();
@@ -976,6 +1206,8 @@ export default function AdminBoard() {
     const ny = pos.y - drag.dy;
     if (drag.kind === "text") {
       setTexts((prev) => prev.map((t) => (t.id === drag.id ? { ...t, x: nx, y: ny } : t)));
+    } else if (drag.kind === "image") {
+      setImages((prev) => prev.map((im) => (im.id === drag.id ? { ...im, x: nx, y: ny } : im)));
     } else {
       setCodes((prev) => prev.map((c) => (c.id === drag.id ? { ...c, x: nx, y: ny } : c)));
     }
@@ -983,6 +1215,29 @@ export default function AdminBoard() {
 
   const onItemUp = (e: React.PointerEvent<HTMLDivElement>) => {
     dragItemRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  // Ресайз изображения за правый нижний угол (пропорции сохраняются)
+  const onImgResizeDown = (e: React.PointerEvent<HTMLDivElement>, item: ImageItem) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    imgResizeRef.current = { id: item.id, start: getPos(e), w0: item.width, h0: item.height };
+  };
+
+  const onImgResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rz = imgResizeRef.current;
+    if (!rz) return;
+    const pos = getPos(e);
+    const k = Math.max(0.05, Math.min((pos.x - rz.start.x + rz.w0) / rz.w0, (pos.y - rz.start.y + rz.h0) / rz.h0));
+    const width = Math.max(40, Math.round(rz.w0 * k));
+    const height = Math.max(40, Math.round(rz.h0 * k));
+    setImages((prev) => prev.map((im) => (im.id === rz.id ? { ...im, width, height } : im)));
+  };
+
+  const onImgResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    imgResizeRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
@@ -1106,8 +1361,12 @@ export default function AdminBoard() {
       const t = texts.find((x) => x.id === sel.id);
       return t ? { kind: "text", item: t } : null;
     }
-    const c = codes.find((x) => x.id === sel.id);
-    return c ? { kind: "code", item: c } : null;
+    if (sel.kind === "code") {
+      const c = codes.find((x) => x.id === sel.id);
+      return c ? { kind: "code", item: c } : null;
+    }
+    const im = images.find((x) => x.id === sel.id);
+    return im ? { kind: "image", item: im } : null;
   };
 
   const pasteClip = () => {
@@ -1136,13 +1395,20 @@ export default function AdminBoard() {
         { ...t, id, x: Math.min(t.x + off, BOARD_W - t.width - 8), y: Math.min(t.y + off, BOARD_H - 40) },
       ]);
       setSel({ kind: "text", id });
-    } else {
+    } else if (clip.kind === "code") {
       const c = clip.item;
       setCodes((prev) => [
         ...prev,
         { ...c, id, x: Math.min(c.x + off, BOARD_W - c.width - 8), y: Math.min(c.y + off, BOARD_H - 40) },
       ]);
       setSel({ kind: "code", id });
+    } else {
+      const im = clip.item;
+      setImages((prev) => [
+        ...prev,
+        { ...im, id, x: Math.min(im.x + off, BOARD_W - 40), y: Math.min(im.y + off, BOARD_H - 40) },
+      ]);
+      setSel({ kind: "image", id });
     }
   };
 
@@ -1182,12 +1448,56 @@ export default function AdminBoard() {
         pasteCountRef.current = 0;
         removeItem(selObj.kind, selObj.kind === "shape" ? selObj.shape.id : selObj.item.id);
       } else if (isPaste) {
-        e.preventDefault();
-        pasteClip();
+        // Внутренний буфер объектов доски — вставляем сами. Если он пуст, не мешаем
+        // браузеру: сработает событие paste и вставится содержимое системного буфера.
+        if (clipboardRef.current) {
+          e.preventDefault();
+          pasteClip();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Копирование/вырезание ВНЕ доски (обычный текст и т.п.) очищает внутренний буфер объектов —
+  // иначе Ctrl+V вставил бы устаревший объект вместо свежего содержимого системного буфера.
+  // Собственное копирование объектов доски идёт через keydown с preventDefault — сюда не попадает.
+  useEffect(() => {
+    const clear = () => {
+      clipboardRef.current = null;
+    };
+    window.addEventListener("copy", clear);
+    window.addEventListener("cut", clear);
+    return () => {
+      window.removeEventListener("copy", clear);
+      window.removeEventListener("cut", clear);
+    };
+  }, []);
+
+  // Вставка из системного буфера обмена: изображения (файлы) и текст (html/plain).
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (editingId != null) return; // редактируемый блок принимает вставку сам
+      const t = e.target as HTMLElement | null;
+      if (t && typeof t.closest === "function" && t.closest("[data-board-edit], input, textarea, select, [contenteditable='true']"))
+        return;
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const imgFiles = Array.from(cd.files).filter((f) => f.type.startsWith("image/"));
+      if (imgFiles.length) {
+        e.preventDefault();
+        insertImages(imgFiles);
+        return;
+      }
+      const html = cd.getData("text/html");
+      const plain = cd.getData("text/plain");
+      if (!html.trim() && !plain.trim()) return; // внутренний буфер объектов или пусто — не мешаем
+      e.preventDefault();
+      insertPastedText(html, plain);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
   });
 
   // ===== Очистка и экспорт =====
@@ -1200,6 +1510,8 @@ export default function AdminBoard() {
     setShapes([]);
     setTexts([]);
     setCodes([]);
+    setImages([]);
+    imageCacheRef.current.clear();
     setSel(null);
     setEditingId(null);
     setClearOpen(false);
@@ -1228,6 +1540,12 @@ export default function AdminBoard() {
 
     ctx.drawImage(fw, 0, 0, BOARD_W, BOARD_H);
     for (const s of shapes) strokeShape(ctx, s.mode, s.from, s.to, effectiveColor(s.color));
+
+    // Изображения — из кэша HTMLImageElement (DOM-копии на доске рисует браузер)
+    for (const im of images) {
+      const el = imageCacheRef.current.get(im.id);
+      if (el && el.complete && el.naturalWidth > 0) ctx.drawImage(el, im.x, im.y, im.width, im.height);
+    }
 
     // Текст — без внутритекстового форматирования; базовый кегль из html (пт → px ×1.33)
     ctx.fillStyle = darkExp ? "#e6edf3" : "#1a1a1a";
@@ -1264,7 +1582,19 @@ export default function AdminBoard() {
     }
   };
 
-  const exportPng = () => {
+  const exportPng = async () => {
+    // Дожидаемся загрузки всех изображений, иначе в PNG попадут без них
+    await Promise.all(
+      images.map(
+        (im) =>
+          new Promise<void>((resolve) => {
+            const el = getImageEl(im);
+            if (el.complete) return resolve();
+            el.onload = () => resolve();
+            el.onerror = () => resolve();
+          }),
+      ),
+    );
     const out = document.createElement("canvas");
     out.width = BOARD_W;
     out.height = BOARD_H;
@@ -1289,6 +1619,7 @@ export default function AdminBoard() {
     shapes,
     texts,
     codes,
+    images,
     raster: freehandRef.current ? freehandRef.current.toDataURL("image/png") : null,
   });
 
@@ -1312,7 +1643,13 @@ export default function AdminBoard() {
   const loadBoard = async (id: number) => {
     try {
       const row = await trpcUtils.boards.get.fetch({ id });
-      let parsed: { shapes?: Shape[]; texts?: TextItem[]; codes?: CodeItem[]; raster?: string | null } = {};
+      let parsed: {
+        shapes?: Shape[];
+        texts?: TextItem[];
+        codes?: CodeItem[];
+        images?: ImageItem[];
+        raster?: string | null;
+      } = {};
       try {
         parsed = JSON.parse(row.data);
       } catch {
@@ -1321,12 +1658,16 @@ export default function AdminBoard() {
       const sh = parsed.shapes ?? [];
       const tx = parsed.texts ?? [];
       const cd = parsed.codes ?? [];
+      const ims = parsed.images ?? [];
       setShapes(sh);
       setTexts(tx);
       setCodes(cd);
+      setImages(ims);
+      for (const im of ims) getImageEl(im); // прогреваем кэш для экспорта PNG
       setSel(null);
       setEditingId(null);
-      nextIdRef.current = Math.max(0, ...sh.map((s) => s.id), ...tx.map((t) => t.id), ...cd.map((c) => c.id)) + 1;
+      nextIdRef.current =
+        Math.max(0, ...sh.map((s) => s.id), ...tx.map((t) => t.id), ...cd.map((c) => c.id), ...ims.map((im) => im.id)) + 1;
       const fw = freehandRef.current;
       if (fw) {
         const fctx = fw.getContext("2d");
@@ -1416,8 +1757,8 @@ export default function AdminBoard() {
         <div>
           <h1 className="text-2xl font-bold">Доска</h1>
           <p className="text-sm text-muted-foreground">
-            Инструменты рисования, текст с форматированием и блоки кода Python. Доски сохраняются под своими
-            названиями и доступны из любого браузера.
+            Инструменты рисования, текст с форматированием, блоки кода Python и вставка из буфера обмена. Доски
+            сохраняются под своими названиями и доступны из любого браузера.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -1448,7 +1789,7 @@ export default function AdminBoard() {
         {toolBtn(tool === "select", "Выделение (клик — выбрать, drag — переместить, двойной клик по тексту/коду — правка)", MousePointer2, () => setTool("select"))}
         {toolBtn(tool === "hand", "Ладонь (drag — перемещение по доске)", Hand, () => setTool("hand"))}
         {toolBtn(tool === "draw", "Маркер", PenLine, () => setTool("draw"))}
-        {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту или коду удаляет объект целиком)", Eraser, () => setTool("erase"))}
+        {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту, коду или изображению удаляет объект целиком)", Eraser, () => setTool("erase"))}
         {divider}
         {SHAPES.map(({ mode, label, icon }) => (
           <span key={mode}>{toolBtn(tool === mode, label, icon, () => setTool(mode))}</span>
@@ -1556,6 +1897,20 @@ export default function AdminBoard() {
               onPointerCancel={onPointerUp}
               aria-label="Доска: холст для рисования"
             />
+            {images.map((im) => (
+              <BoardImage
+                key={im.id}
+                item={im}
+                selected={sel?.kind === "image" && sel.id === im.id}
+                interactive={tool === "select"}
+                onDragDown={onItemDown("image", im)}
+                onDragMove={onItemMove}
+                onDragUp={onItemUp}
+                onResizeDown={onImgResizeDown}
+                onResizeMove={onImgResizeMove}
+                onResizeUp={onImgResizeUp}
+              />
+            ))}
             {texts.map((t) => (
               <BoardText
                 key={t.id}
@@ -1600,7 +1955,8 @@ export default function AdminBoard() {
           <AlertDialogHeader>
             <AlertDialogTitle>Очистить доску?</AlertDialogTitle>
             <AlertDialogDescription>
-              Все рисунки, фигуры, текстовые блоки и блоки кода будут удалены без возможности восстановления.
+              Все рисунки, фигуры, текстовые блоки, блоки кода и изображения будут удалены без возможности
+              восстановления.
               Сохранённая в базе доска не изменится, пока вы не сохраните её повторно.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1617,7 +1973,8 @@ export default function AdminBoard() {
           <DialogHeader>
             <DialogTitle>{boardId != null ? "Сохранить изменения доски" : "Сохранить доску"}</DialogTitle>
             <DialogDescription>
-              Введите название: доска сохранится на сервере вместе со всеми рисунками, текстом и блоками кода.
+              Введите название: доска сохранится на сервере вместе со всеми рисунками, текстом, блоками кода и
+              изображениями.
             </DialogDescription>
           </DialogHeader>
           <Input
