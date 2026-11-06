@@ -1814,11 +1814,33 @@ export default function AdminBoard() {
         {toolBtn(tool === "erase", "Ластик (клик по фигуре, тексту, коду или изображению удаляет объект целиком)", Eraser, () => setTool("erase"))}
         </div>
         {divider}
-        <div className="flex flex-col items-center gap-1">
-        {SHAPES.map(({ mode, label, icon }) => (
-          <span key={mode}>{toolBtn(tool === mode, label, icon, () => setTool(mode))}</span>
-        ))}
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant={SHAPE_TOOLS.has(tool) ? "default" : "ghost"}
+              size="icon"
+              className="h-9 w-9"
+              onMouseDown={(e) => e.preventDefault()}
+              aria-label="Фигуры"
+              title="Фигуры (прямоугольник, овал, линия, стрелка)"
+            >
+              {(() => {
+                const cur = SHAPES.find((s) => s.mode === tool);
+                const Icon = cur ? cur.icon : Square;
+                return <Icon className="h-4 w-4" aria-hidden />;
+              })()}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={8}>
+            {SHAPES.map(({ mode, label, icon: Icon }) => (
+              <DropdownMenuItem key={mode} onSelect={() => setTool(mode)}>
+                <Icon className="h-4 w-4" aria-hidden />
+                {label}
+                {tool === mode && <Check className="ml-auto h-4 w-4" aria-hidden />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         {divider}
         <div className="flex flex-col items-center gap-1">
         {toolBtn(tool === "text", "Текст (клик по доске — создать блок, двойной клик — правка)", Type, () => setTool("text"))}
@@ -1831,29 +1853,42 @@ export default function AdminBoard() {
         {fmtBtn("Подчёркивание", fmt.u, () => execFmt("underline"), <Underline className="h-4 w-4" aria-hidden />)}
         </div>
         <PtDropdown value={fontPt} options={TEXT_PT_SIZES} label="Размер шрифта (пт)" disabled={editingKind !== "text"} onPick={applyFontPt} />
-        <div className="flex flex-col items-center gap-1" role="group" aria-label="Цвет">
-          {COLORS.map((c) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <button
-              key={c.value}
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                if (editingKind === "text") execFmt("foreColor", c.value);
-                else setColor(c.value);
-              }}
-              aria-label={editingKind === "text" ? `Цвет текста: ${c.label}` : c.label}
-              title={editingKind === "text" ? `Цвет текста: ${c.label}` : c.label}
-              className={`flex h-8 w-8 items-center justify-center rounded-full transition-all duration-200 ${
-                editingKind !== "text" && color === c.value ? "bg-primary/15 ring-1 ring-primary/40" : "hover:bg-white/40 dark:hover:bg-white/10"
+              aria-label="Цвет"
+              title="Цвет"
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition-all duration-200 ${
+                editingKind !== "text" ? "bg-primary/15 ring-1 ring-primary/40" : "hover:bg-white/40 dark:hover:bg-white/10"
               }`}
             >
               <span
-                className="size-4 rounded-full shadow-[inset_0_1px_1px_rgb(255_255_255/0.5)]"
-                style={{ backgroundColor: effectiveColor(c.value) }}
+                className="size-5 rounded-full shadow-[inset_0_1px_1px_rgb(255_255_255/0.5)]"
+                style={{ backgroundColor: effectiveColor(color) }}
               />
             </button>
-          ))}
-        </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={8}>
+            {COLORS.map((c) => (
+              <DropdownMenuItem
+                key={c.value}
+                onSelect={() => {
+                  if (editingKind === "text") execFmt("foreColor", c.value);
+                  else setColor(c.value);
+                }}
+              >
+                <span
+                  className="size-4 shrink-0 rounded-full shadow-[inset_0_1px_1px_rgb(255_255_255/0.5)]"
+                  style={{ backgroundColor: effectiveColor(c.value) }}
+                />
+                {editingKind === "text" ? `Цвет текста: ${c.label}` : c.label}
+                {editingKind !== "text" && color === c.value && <Check className="ml-auto h-4 w-4" aria-hidden />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         {sel?.kind === "code" &&
           (() => {
             const c = codes.find((x) => x.id === sel.id);
