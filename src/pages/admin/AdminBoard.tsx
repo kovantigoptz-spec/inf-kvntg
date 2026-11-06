@@ -134,6 +134,8 @@ const CODE_W = 440;
 const TABLE_MAX = 10;
 const TABLE_CELL_W = 120;
 const TABLE_CELL_H = 44;
+const TABLE_COL_MIN = 40;
+const TABLE_ROW_MIN = 24;
 const TEXT_PT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36] as const;
 /** Толщина линии маркера, px (ластик не затрагивается) */
 const MARKER_WIDTHS = [2, 4, 6, 8, 12] as const;
@@ -706,6 +708,8 @@ function BoardTable({
   onDragUp,
   onCellInput,
   onCommit,
+  onResizeColumn,
+  onResizeRow,
 }: {
   item: TableItem;
   editing: boolean;
@@ -719,9 +723,32 @@ function BoardTable({
   onDragUp: (e: React.PointerEvent<HTMLDivElement>) => void;
   onCellInput: (r: number, c: number, text: string) => void;
   onCommit: (id: number) => void;
+  onResizeColumn: (c: number, w: number) => void;
+  onResizeRow: (r: number, h: number) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
+  const tblResizeRef = useRef<{ axis: "col" | "row"; index: number; start: number; startSize: number } | null>(null);
+
+  // Ручки изменения размеров: колонка — правая граница, строка — нижняя граница
+  const onTblResizeDown = (axis: "col" | "row", index: number, startSize: number) =>
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      tblResizeRef.current = { axis, index, start: axis === "col" ? e.clientX : e.clientY, startSize };
+    };
+  const onTblResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rz = tblResizeRef.current;
+    if (!rz) return;
+    const delta = (rz.axis === "col" ? e.clientX : e.clientY) - rz.start;
+    if (rz.axis === "col") onResizeColumn(rz.index, Math.max(TABLE_COL_MIN, rz.startSize + delta));
+    else onResizeRow(rz.index, Math.max(TABLE_ROW_MIN, rz.startSize + delta));
+  };
+  const onTblResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    tblResizeRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
 
   const colW = Array.from({ length: item.cols }, (_, i) => item.colW?.[i] ?? TABLE_CELL_W);
   const rowH = Array.from({ length: item.rows }, (_, i) => item.rowH?.[i] ?? TABLE_CELL_H);
@@ -782,7 +809,12 @@ function BoardTable({
         onStartEdit(r || 0, c || 0);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && editing) (document.activeElement as HTMLElement | null)?.blur();
+        // Escape при правке: коммитим и гасим событие, чтобы глобальный обработчик
+        // не снимал выделение с только что закоммиченной таблицы
+        if (e.key === "Escape" && editing) {
+          e.stopPropagation();
+          (document.activeElement as HTMLElement | null)?.blur();
+        }
       }}
       onBlur={(e) => {
         if (editing) {
@@ -840,6 +872,42 @@ function BoardTable({
           ))}
         </tbody>
       </table>
+      {interactive && selected && !editing && (
+        <>
+          {/* Вертикальные ручки на правых границах столбцов */}
+          {colW.map((w, c) => {
+            const xOff = colW.slice(0, c + 1).reduce((a, b) => a + b, 0);
+            return (
+              <div
+                key={`col-${c}`}
+                aria-label={`Изменить ширину столбца ${c + 1}`}
+                title="Перетащите, чтобы изменить ширину столбца"
+                className="absolute top-0 z-10"
+                style={{ left: xOff - 3, width: 6, height, cursor: "col-resize", touchAction: "none" }}
+                onPointerDown={onTblResizeDown("col", c, w)}
+                onPointerMove={onTblResizeMove}
+                onPointerUp={onTblResizeUp}
+              />
+            );
+          })}
+          {/* Горизонтальные ручки на нижних границах строк */}
+          {rowH.map((h, r) => {
+            const yOff = rowH.slice(0, r + 1).reduce((a, b) => a + b, 0);
+            return (
+              <div
+                key={`row-${r}`}
+                aria-label={`Изменить высоту строки ${r + 1}`}
+                title="Перетащите, чтобы изменить высоту строки"
+                className="absolute left-0 z-10"
+                style={{ top: yOff - 3, height: 6, width, cursor: "row-resize", touchAction: "none" }}
+                onPointerDown={onTblResizeDown("row", r, h)}
+                onPointerMove={onTblResizeMove}
+                onPointerUp={onTblResizeUp}
+              />
+            );
+          })}
+        </>
+      )}
     </div>
   );
 }
@@ -1632,6 +1700,24 @@ export default function AdminBoard() {
     setSel({ kind, id });
     setEditingId(id);
   };
+
+  const onTableColumnResize = (id: number, c: number, w: number) =>
+    setTables((prev) =>
+      prev.map((t) => {
+        if (t.id !== id) return t;
+        const colW = Array.from({ length: t.cols }, (_, i) => (i === c ? w : t.colW?.[i] ?? TABLE_CELL_W));
+        return { ...t, colW };
+      }),
+    );
+
+  const onTableRowResize = (id: number, r: number, h: number) =>
+    setTables((prev) =>
+      prev.map((t) => {
+        if (t.id !== id) return t;
+        const rowH = Array.from({ length: t.rows }, (_, i) => (i === r ? h : t.rowH?.[i] ?? TABLE_CELL_H));
+        return { ...t, rowH };
+      }),
+    );
 
   const startEditTableCell = (id: number, r: number, c: number) => {
     editCellRef.current = { id, r, c };
@@ -2556,6 +2642,8 @@ export default function AdminBoard() {
                 onDragUp={onItemUp}
                 onCellInput={(r, c, text) => onTableCellInput(t.id, r, c, text)}
                 onCommit={commitTable}
+                onResizeColumn={(c, w) => onTableColumnResize(t.id, c, w)}
+                onResizeRow={(r, h) => onTableRowResize(t.id, r, h)}
               />
             ))}
           </div>
