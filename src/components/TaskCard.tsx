@@ -38,7 +38,8 @@ export function HtmlContent({ html }: { html: string }) {
 
   useEffect(() => {
     if (!isHtml || !ref.current) return;
-    for (const el of Array.from(ref.current.querySelectorAll<HTMLElement>("span[data-latex]"))) {
+    const els = Array.from(ref.current.querySelectorAll<HTMLElement>("span[data-latex]"));
+    for (const el of els) {
       if (el.getAttribute("data-rendered")) continue;
       try {
         katex.render(withVisibleSpaces(el.getAttribute("data-latex") ?? ""), el, { throwOnError: false });
@@ -47,6 +48,20 @@ export function HtmlContent({ html }: { html: string }) {
         /* оставляем исходный текст */
       }
     }
+    // Скролл-режим — только для реально непомещающихся формул. Inline-элемент
+    // сам не накапливает scrollable overflow (он уходит на уровень выше), поэтому
+    // меряем факт: правый край формулы vs правый край контейнера условия.
+    // Запас 4px — отрисованный хвост индексов KaTeX выпирает за layout-ширину
+    // на ~2px (у vlist margin-right отрицательный).
+    const root = ref.current;
+    const refresh = () => {
+      const limit = root.getBoundingClientRect().right - 4;
+      for (const el of els) {
+        el.classList.toggle("math-scroll", el.getBoundingClientRect().right > limit);
+      }
+    };
+    refresh();
+    document.fonts?.ready.then(refresh).catch(() => {});
   }, [html, isHtml]);
 
   if (isHtml) {

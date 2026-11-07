@@ -393,16 +393,22 @@ input[data-slot="input"][data-answer="wrong"] {
 .math-formula { white-space: nowrap; }
 .task-html .math-formula, .rte-content .math-formula { font-size: 1.05em; }
 .task-html .katex, .rte-content .katex { font-size: 1.05em; }
-/* На узком экране длинные формулы переносятся по атомам;
-   совсем непомещающиеся — скроллятся внутри своего блока, не ломая страницу */
+/* Формулы KaTeX: по умолчанию обычный inline. Скролл-режим включается
+   ТОЛЬКО когда формула реально не помещается — класс .math-scroll ставит
+   TaskCard после рендера (порог 4px на отрисовочный выпирающий хвост
+   индексов: у vlist KaTeX margin-right отрицательный, глиф шире layout-
+   ширины на ~2px — при безусловном overflow-x:auto скролл получала КАЖДАЯ
+   формула с индексом). Не переопределять white-space у .katex — ломает
+   вёрстку vlist. */
 .task-html .math-formula, .rte-content .math-formula {
+  vertical-align: middle;
+}
+.task-html .math-formula.math-scroll {
   display: inline-block;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  vertical-align: middle;
 }
-.task-html .math-formula .katex, .rte-content .math-formula .katex { white-space: normal; }
 
 /* ===== Редактор Python: токены подсветки синтаксиса ===== */
 :root {
