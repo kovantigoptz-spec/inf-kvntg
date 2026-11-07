@@ -23,6 +23,7 @@ import AdminHomeworks from './pages/admin/AdminHomeworks'
 import AdminStudents from './pages/admin/AdminStudents'
 import AdminProfile from './pages/admin/AdminProfile'
 import AdminBoard from './pages/admin/AdminBoard'
+import AdminDashboard from './pages/admin/AdminDashboard'
 import HomeworkTake from './pages/HomeworkTake'
 import Agreement from './pages/Agreement'
 import Privacy from './pages/Privacy'
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/dashboard" element={<RequireStudent><Dashboard /></RequireStudent>} />
+        <Route path="/admin/dashboard" element={<RequireAdmin><AdminDashboard /></RequireAdmin>} />
         <Route path="/admin/topics" element={<RequireAdmin><AdminTopics /></RequireAdmin>} />
         <Route path="/admin/variants" element={<RequireAdmin><AdminVariants /></RequireAdmin>} />
         <Route path="/admin/homeworks" element={<RequireAdmin><AdminHomeworks /></RequireAdmin>} />

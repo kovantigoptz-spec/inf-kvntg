@@ -29,6 +29,7 @@ const NAV_ITEMS = [
 ] as const;
 
 const ADMIN_ITEMS = [
+  { to: "/admin/dashboard", label: "Дашборд" },
   { to: "/admin/topics", label: "Управление темами" },
   { to: "/admin/tasks", label: "Управление заданиями" },
   { to: "/admin/variants", label: "Управление вариантами" },
