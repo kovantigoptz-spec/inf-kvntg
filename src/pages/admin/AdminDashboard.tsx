@@ -89,22 +89,26 @@ function StatCard({
   value,
   hint,
   accent,
+  compact = false,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
   hint?: string;
   accent?: string;
+  compact?: boolean;
 }) {
   return (
     <Card>
-      <CardContent className="p-4">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <span style={accent ? { color: accent } : undefined}>{icon}</span>
-          <span className="text-sm">{label}</span>
+      <CardContent className={compact ? "p-3" : "p-4"}>
+        <div className="flex items-center gap-1.5 text-muted-foreground">
+          <span className={compact ? "[&>svg]:h-3.5 [&>svg]:w-3.5" : ""} style={accent ? { color: accent } : undefined}>
+            {icon}
+          </span>
+          <span className={compact ? "text-xs leading-tight" : "text-sm"}>{label}</span>
         </div>
-        <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
-        {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+        <div className={`mt-1 font-bold tabular-nums ${compact ? "text-xl" : "text-2xl"}`}>{value}</div>
+        {hint && <div className={`text-muted-foreground ${compact ? "text-[11px]" : "mt-0.5 text-xs"}`}>{hint}</div>}
       </CardContent>
     </Card>
   );
@@ -611,19 +615,21 @@ function StudentDetailDialog({
 
         {d && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <StatCard icon={<FileQuestion className="h-4 w-4" />} label="Попыток (всё)" value={String(d.totals.taskAttempts)} />
+            <div className="grid grid-cols-2 gap-2">
+              <StatCard compact icon={<FileQuestion className="h-4 w-4" />} label="Всего попыток" value={String(d.totals.taskAttempts)} />
               <StatCard
+                compact
                 icon={<TrendingUp className="h-4 w-4" />}
                 label="Точность"
                 value={fmtPct(d.totals.taskCorrect, d.totals.taskAttempts)}
               />
               <StatCard
+                compact
                 icon={<Activity className="h-4 w-4" />}
                 label="Попыток за 30 дней"
                 value={String(d.totals.attemptsLast30d)}
               />
-              <StatCard icon={<ClipboardList className="h-4 w-4" />} label="Вариантов / домашек" value={`${d.variants.length} / ${d.homeworks.length}`} hint="последние 10" />
+              <StatCard compact icon={<ClipboardList className="h-4 w-4" />} label="Варианты / домашки" value={`${d.variants.length} / ${d.homeworks.length}`} hint="последние 10" />
             </div>
 
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -632,6 +638,11 @@ function StudentDetailDialog({
                   <CardTitle className="text-sm font-medium">Активность за 30 дней</CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-0">
+                  {d.activity30d.every((a) => a.attempts === 0) ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      Попыток за последние 30 дней не было.
+                    </p>
+                  ) : (
                   <ChartContainer
                     config={{ attempts: { label: "Попытки", color: C.blue } }}
                     className="h-40 w-full"
@@ -647,6 +658,7 @@ function StudentDetailDialog({
                       <Bar dataKey="attempts" fill="var(--color-attempts)" radius={[2, 2, 0, 0]} />
                     </BarChart>
                   </ChartContainer>
+                  )}
                 </CardContent>
               </Card>
 
@@ -655,6 +667,11 @@ function StudentDetailDialog({
                   <CardTitle className="text-sm font-medium">Точность по неделям</CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-0">
+                  {d.weeklyAccuracy.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      Попыток пока не было — статистика появится после первых решений.
+                    </p>
+                  ) : (
                   <ChartContainer
                     config={{ accuracy: { label: "Точность, %", color: C.emerald } }}
                     className="h-40 w-full"
@@ -686,6 +703,7 @@ function StudentDetailDialog({
                       />
                     </LineChart>
                   </ChartContainer>
+                  )}
                 </CardContent>
               </Card>
             </div>
