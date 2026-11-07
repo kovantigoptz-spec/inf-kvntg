@@ -711,12 +711,16 @@ function StudentDetailDialog({
             <Card>
               <CardHeader className="p-4 pb-2">
                 <CardTitle className="text-sm font-medium">Точность по темам</CardTitle>
+                <CardDescription>
+                  По каждой теме: сколько всего было попыток (слева) и какой процент
+                  ответов верный (полоса справа; зелёная — выше 70%, жёлтая — 40–70%, красная — ниже 40%).
+                </CardDescription>
               </CardHeader>
               <CardContent className="p-4 pt-0">
                 {d.byTopic.length === 0 ? (
                   <p className="text-muted-foreground">Попыток не было.</p>
                 ) : (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2">
                     {d.byTopic.map((t) => (
                       <div key={t.topicId} className="flex items-center gap-3">
                         <span className="min-w-0 flex-1 truncate text-sm" title={t.name}>

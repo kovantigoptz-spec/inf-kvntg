@@ -17,29 +17,35 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000;
 
+// mysql2 возвращает TIMESTAMP/DATETIME как JS Date, интерпретируя сырые
+// значения как UTC (проверено: колонка 22:51 МСК приходит как 2026-11-07T22:51Z).
+// Поэтому все календарные разметки ДОЛЖНЫ работать в UTC-геттерах — иначе на
+// сервере с TZ != UTC даты смещаются на сутки и сегодняшние попытки выпадают
+// из dayRange (баг: activity30d пуст при 11 попытках «сегодня»).
 function dayKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${dd}`;
 }
 
-/** Список дат dayKey от from (включительно) до сегодня */
+/** Список дат dayKey от from (включительно) до сегодня (UTC-см. выше) */
 function dayRange(from: Date): string[] {
   const out: string[] = [];
-  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  const today = new Date();
+  const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   while (d <= today) {
     out.push(dayKey(d));
-    d.setDate(d.getDate() + 1);
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   return out;
 }
 
-/** Понедельник недели для даты */
+/** Понедельник недели для даты (UTC-см. выше) */
 function weekStart(d: Date): string {
-  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
   return dayKey(x);
 }
 
