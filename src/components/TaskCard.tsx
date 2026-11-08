@@ -175,7 +175,7 @@ export function TaskCard({
           <Badge variant="secondary" className="font-mono text-sm">
             Задание № {task.number}
           </Badge>
-          <Badge variant="outline">{topicName}</Badge>
+          <Badge variant="outline" className="whitespace-normal max-w-full text-left">{topicName}</Badge>
           <DifficultyBadge difficulty={task.difficulty} />
           <Badge variant={task.isExtended ? "default" : "outline"} className={task.isExtended ? "bg-amber-600 hover:bg-amber-600" : ""}>
             {task.isExtended ? "Развёрнутый ответ" : "Краткий ответ"}
