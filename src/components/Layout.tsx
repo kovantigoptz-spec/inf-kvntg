@@ -228,6 +228,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </Link>
           </nav>
         </div>
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-4 pb-5 text-center text-sm text-muted-foreground">
+          <p>Предложения по сотрудничеству и ответы на вопросы — пишите на адрес:</p>
+          <a
+            href="mailto:kovantigo-ptz@yandex.ru"
+            className="font-medium text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
+          >
+            kovantigo-ptz@yandex.ru
+          </a>
+        </div>
       </footer>
       <AgreementBanner />
     </div>
