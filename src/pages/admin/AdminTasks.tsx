@@ -22,21 +22,24 @@ export default function AdminTasks() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
-  const [topicId, setTopicId] = useState<string>("all");
+  const [topicId, setTopicId] = useState<string>("");
   const [difficulty, setDifficulty] = useState<string>("all");
   const [sort, setSort] = useState<string>("asc");
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState("");
 
   const topicsQuery = trpc.topics.list.useQuery();
-  const listQuery = trpc.tasks.adminList.useQuery({
-    query: appliedQuery,
-    topicId: topicId === "all" ? undefined : Number(topicId),
-    difficulty: difficulty === "all" ? undefined : (difficulty as "easy" | "medium" | "hard"),
-    sort: sort as "asc" | "desc",
-    page,
-    pageSize: PAGE_SIZE,
-  });
+  const listQuery = trpc.tasks.adminList.useQuery(
+    {
+      query: appliedQuery,
+      topicId: Number(topicId),
+      difficulty: difficulty === "all" ? undefined : (difficulty as "easy" | "medium" | "hard"),
+      sort: sort as "asc" | "desc",
+      page,
+      pageSize: PAGE_SIZE,
+    },
+    { enabled: topicId !== "" },
+  );
   const utils = trpc.useUtils();
   const deleteMutation = trpc.tasks.delete.useMutation({
     onSuccess: () => {
@@ -101,10 +104,9 @@ export default function AdminTasks() {
           <Label htmlFor="f-topic">Тема</Label>
           <Select value={topicId} onValueChange={(v) => { setTopicId(v); setPage(1); }}>
             <SelectTrigger id="f-topic" aria-label="Фильтр по теме" className="w-full min-w-0 overflow-hidden">
-              <SelectValue />
+              <SelectValue placeholder="Выберите тему" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Все темы</SelectItem>
               {(topicsQuery.data ?? []).map((t) => (
                 <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>
               ))}
@@ -140,11 +142,17 @@ export default function AdminTasks() {
       </div>
 
       <div className="mt-6 space-y-2">
-        {listQuery.isLoading && <p className="text-muted-foreground">Загрузка…</p>}
-        {!listQuery.isLoading && items.length === 0 && (
-          <p className="text-muted-foreground">Заданий не найдено.</p>
-        )}
-        {items.map((t) => (
+        {topicId === "" ? (
+          <p className="rounded-2xl border border-dashed bg-card px-4 py-6 text-center text-muted-foreground">
+            Чтобы увидеть задания, выберите тему в фильтре выше.
+          </p>
+        ) : (
+          <>
+            {listQuery.isLoading && <p className="text-muted-foreground">Загрузка…</p>}
+            {!listQuery.isLoading && items.length === 0 && (
+              <p className="text-muted-foreground">Заданий не найдено.</p>
+            )}
+            {items.map((t) => (
           <div key={t.id} className="rounded-2xl border bg-card p-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-mono text-sm font-semibold shrink-0">№ {t.number}</span>
@@ -167,15 +175,17 @@ export default function AdminTasks() {
             </div>
           </div>
         ))}
-        <div className="flex items-center justify-center gap-3 pt-3 text-sm text-muted-foreground">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Назад
-          </Button>
-          <span>Страница {page} · всего {total}</span>
-          <Button variant="outline" size="sm" disabled={page * PAGE_SIZE >= total} onClick={() => setPage((p) => p + 1)}>
-            Вперёд
-          </Button>
-        </div>
+            <div className="flex items-center justify-center gap-3 pt-3 text-sm text-muted-foreground">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                Назад
+              </Button>
+              <span>Страница {page} · всего {total}</span>
+              <Button variant="outline" size="sm" disabled={page * PAGE_SIZE >= total} onClick={() => setPage((p) => p + 1)}>
+                Вперёд
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

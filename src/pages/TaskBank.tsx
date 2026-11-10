@@ -21,7 +21,7 @@ export default function TaskBank() {
   const { admin } = useAuth();
   const navigate = useNavigate();
 
-  const [topicId, setTopicId] = useState<string>("all");
+  const [topicId, setTopicId] = useState<string>("");
   const [difficulty, setDifficulty] = useState<string>("all");
   const [sort, setSort] = useState<string>("none");
   const [page, setPage] = useState(1);
@@ -31,13 +31,16 @@ export default function TaskBank() {
   const [searchError, setSearchError] = useState("");
 
   const topicsQuery = trpc.topics.list.useQuery();
-  const listQuery = trpc.tasks.list.useQuery({
-    topicId: topicId === "all" ? undefined : Number(topicId),
-    difficulty: difficulty === "all" ? undefined : (difficulty as "easy" | "medium" | "hard"),
-    sortDifficulty: sort as "asc" | "desc" | "none",
-    page,
-    pageSize: PAGE_SIZE,
-  });
+  const listQuery = trpc.tasks.list.useQuery(
+    {
+      topicId: Number(topicId),
+      difficulty: difficulty === "all" ? undefined : (difficulty as "easy" | "medium" | "hard"),
+      sortDifficulty: sort as "asc" | "desc" | "none",
+      page,
+      pageSize: PAGE_SIZE,
+    },
+    { enabled: topicId !== "" },
+  );
   const byNumber = trpc.tasks.byNumber.useQuery(
     { number: searchedNumber ?? 0 },
     { enabled: searchedNumber !== null },
@@ -103,10 +106,9 @@ export default function TaskBank() {
           <Label htmlFor="topic">Тема</Label>
           <Select value={topicId} onValueChange={setTopicId}>
             <SelectTrigger id="topic" aria-label="Тема заданий" className="w-full min-w-0 overflow-hidden">
-              <SelectValue />
+              <SelectValue placeholder="Выберите тему" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Все темы</SelectItem>
               {topics.map((t) => (
                 <SelectItem key={t.id} value={String(t.id)}>
                   {t.name}
@@ -183,6 +185,10 @@ export default function TaskBank() {
               Показать список заданий
             </Button>
           </>
+        ) : topicId === "" ? (
+          <p className="rounded-2xl border border-dashed bg-card px-4 py-6 text-center text-muted-foreground">
+            Чтобы увидеть задания, выберите тему в фильтре выше.
+          </p>
         ) : listQuery.isLoading ? (
           <p className="text-muted-foreground">Загрузка заданий…</p>
         ) : listQuery.isError ? (
