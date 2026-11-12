@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq, asc, desc, count, sum, max, inArray } from "drizzle-orm";
+import { eq, asc, desc, count, max, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, studentProcedure, adminProcedure } from "../middleware";
 import { getDb } from "../queries/connection";
@@ -30,18 +30,26 @@ export const studentsRouter = createRouter({
     const sid = ctx.student.id;
 
     const [totRow] = await db
-      .select({ attempted: count(), correct: sum(taskAttempts.correct) })
+      .select({
+        // считаем ЗАДАЧИ, а не попытки: задача «решена», если хотя бы один ответ верный
+        attempted: sql<number>`COUNT(DISTINCT ${taskAttempts.taskId})`,
+        correct: sql<number>`COUNT(DISTINCT CASE WHEN ${taskAttempts.correct} = 1 THEN ${taskAttempts.taskId} END)`,
+        attempts: count(),
+        correctAttempts: sql<number>`COALESCE(SUM(${taskAttempts.correct}), 0)`,
+      })
       .from(taskAttempts)
       .where(eq(taskAttempts.studentId, sid));
     const totalAttempted = Number(totRow.attempted);
-    const totalCorrect = Number(totRow.correct ?? 0);
+    const totalCorrect = Number(totRow.correct);
+    const totalAttempts = Number(totRow.attempts);
+    const totalCorrectAttempts = Number(totRow.correctAttempts);
 
     const topicRows = await db
       .select({
         topicId: topics.id,
         topicName: topics.name,
-        attempted: count(),
-        correct: sum(taskAttempts.correct),
+        attempted: sql<number>`COUNT(DISTINCT ${taskAttempts.taskId})`,
+        correct: sql<number>`COUNT(DISTINCT CASE WHEN ${taskAttempts.correct} = 1 THEN ${taskAttempts.taskId} END)`,
       })
       .from(taskAttempts)
       .innerJoin(tasks, eq(taskAttempts.taskId, tasks.id))
@@ -82,6 +90,9 @@ export const studentsRouter = createRouter({
         attempted: totalAttempted,
         correct: totalCorrect,
         percent: totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0,
+        attempts: totalAttempts,
+        correctAttempts: totalCorrectAttempts,
+        attemptsPercent: totalAttempts > 0 ? Math.round((totalCorrectAttempts / totalAttempts) * 100) : 0,
         variantsCount: variantTotal,
         variantsAvg: variantAvg,
       },

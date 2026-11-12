@@ -140,8 +140,8 @@ export default function Dashboard() {
       ) : data && (
         <>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard icon={<Target className="h-4 w-4" aria-hidden />} label="Решено заданий" value={String(data.totals.attempted)} hint={`верно: ${data.totals.correct}`} />
-            <StatCard icon={<CheckCircle2 className="h-4 w-4" aria-hidden />} label="Точность ответов" value={`${data.totals.percent}%`} />
+            <StatCard icon={<Target className="h-4 w-4" aria-hidden />} label="Решено заданий" value={`${data.totals.correct} из ${data.totals.attempted}`} hint="заданий с верным ответом" />
+            <StatCard icon={<CheckCircle2 className="h-4 w-4" aria-hidden />} label="Точность ответов" value={`${data.totals.percent}%`} hint={`попыток: ${data.totals.attempts}, верных: ${data.totals.correctAttempts} (${data.totals.attemptsPercent}%)`} />
             <StatCard icon={<ClipboardList className="h-4 w-4" aria-hidden />} label="Вариантов пройдено" value={String(data.totals.variantsCount)} />
             <StatCard icon={<TrendingUp className="h-4 w-4" aria-hidden />} label="Средний балл по вариантам" value={data.totals.variantsCount > 0 ? `${data.totals.variantsAvg}%` : "—"} />
           </div>
@@ -204,8 +204,8 @@ export default function Dashboard() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Тема</TableHead>
+                    <TableHead className="w-16 sm:w-24 text-right">Заданий</TableHead>
                     <TableHead className="w-16 sm:w-24 text-right">Решено</TableHead>
-                    <TableHead className="w-16 sm:w-24 text-right">Верно</TableHead>
                     <TableHead className="w-36 sm:w-48">Прогресс</TableHead>
                   </TableRow>
                 </TableHeader>
