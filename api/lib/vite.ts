@@ -26,7 +26,12 @@ export function serveStaticFiles(app: App) {
 
   app.notFound((c) => {
     const accept = c.req.header("accept") ?? "";
-    if (!accept.includes("text/html")) {
+    const p = c.req.path;
+    // SPA-fallback: не-/api пути без расширения (маршруты вроде /admin, /tasks/5)
+    // отдаём index.html независимо от Accept — иначе прямой заход curl/без Accept
+    // получал JSON 404. Пути с расширением и всё под /api — остаются JSON 404.
+    const looksLikeFile = /\.[a-z0-9]{1,8}$/i.test(p);
+    if (!accept.includes("text/html") && (looksLikeFile || p.startsWith("/api"))) {
       return c.json({ error: "Not Found" }, 404);
     }
     const indexPath = path.resolve(distPath, "index.html");

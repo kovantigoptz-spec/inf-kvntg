@@ -44,7 +44,7 @@ function sessionCookie(
   const proto = c.req.header("x-forwarded-proto") ?? "";
   const secure = proto === "https" || new URL(c.req.url).protocol === "https:";
   const base = `${sessionCookieName()}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${maxAge}`;
-  return secure ? `${base}; Secure; SameSite=None` : `${base}; SameSite=Lax`;
+  return secure ? `${base}; Secure; SameSite=Lax` : `${base}; SameSite=Lax`;
 }
 
 type OauthState = { state: string; verifier?: string; exp: number };

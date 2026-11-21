@@ -66,6 +66,11 @@ filesRoutes.get("/:key", async (c) => {
     }
     c.header("Content-Type", hit.contentType);
     c.header("Cache-Control", "public, max-age=3600");
+    if (hit.contentType === "image/svg+xml") {
+      // SVG может содержать скрипт: при прямом открытии документа-изображения
+      // скрипт выполнился бы в нашем origin. CSP без скриптов гасит это.
+      c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'");
+    }
     return c.body(new Uint8Array(hit.bytes));
   } catch {
     // Файлы ученических отправок хранятся в базе (объектное хранилище

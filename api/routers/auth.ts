@@ -60,14 +60,14 @@ function recordFail(key: string) {
   }
 }
 
-// Атрибуты сессионной куки: на HTTPS (превью/прод платформы за прокси) —
-// SameSite=None; Secure, иначе браузер заблокирует куку в стороннем контексте
-// и все защищённые запросы будут уходить без сессии (401).
+// Атрибуты сессионной куки: HttpOnly всегда, Secure на HTTPS. SameSite=Lax —
+// OAuth-редиректы идут top-level навигацией (Lax их пропускает), а куку не
+// отправляют кросс-сайт POST/фреймы — лучше защита от CSRF, чем у None.
 function sessionCookie(c: { req: { header: (n: string) => string | undefined; url: string } }, token: string, maxAge: number): string {
   const proto = c.req.header("x-forwarded-proto") ?? "";
   const secure = proto === "https" || new URL(c.req.url).protocol === "https:";
   const base = `${sessionCookieName()}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${maxAge}`;
-  return secure ? `${base}; Secure; SameSite=None` : `${base}; SameSite=Lax`;
+  return secure ? `${base}; Secure; SameSite=Lax` : `${base}; SameSite=Lax`;
 }
 
 function requestOrigin(c: {

@@ -120,12 +120,44 @@ app.use("/api/files/*", rateLimit({ windowMs: 60_000, max: 120, prefix: "files" 
 app.use("/api/log", rateLimit({ windowMs: 60_000, max: 60, prefix: "log" }));
 app.use("/api/trpc/*", bodyLimit({ maxSize: 90 * 1024 * 1024 }));
 app.use("/api/trpc/*", async (c) => {
-  return fetchRequestHandler({
+  const res = await fetchRequestHandler({
     endpoint: "/api/trpc",
     req: c.req.raw,
     router: appRouter,
     createContext,
   });
+  // Секьюрити-аудит: ошибки адаптера tRPC (METHOD_NOT_SUPPORTED, путь процедуры
+  // в сообщении) раскрывают структуру API. Все 4xx/5xx от tRPC возвращаем с
+  // обобщённым сообщением; внутренние ошибки процедур и так маскируются tRPC.
+  if (res.status >= 400 && (res.headers.get("content-type") ?? "").includes("application/json")) {
+    try {
+      const body: unknown = await res.json();
+      const sanitize = (node: unknown): void => {
+        if (Array.isArray(node)) {
+          node.forEach(sanitize);
+          return;
+        }
+        if (node && typeof node === "object") {
+          const rec = node as Record<string, unknown>;
+          // Убираем раскрытие внутренней структуры API: путь процедуры,
+          // стек, детали валидации zod.
+          delete rec.path;
+          delete rec.stack;
+          delete rec.zodError;
+          if (typeof rec.code === "number" && rec.code < 0 && "data" in rec && typeof rec.message === "string") {
+            rec.message = "Некорректный запрос";
+          }
+          Object.values(rec).forEach(sanitize);
+        }
+      };
+      sanitize(body);
+      const headers = new Headers(res.headers);
+      return new Response(JSON.stringify(body), { status: res.status, headers });
+    } catch {
+      return res;
+    }
+  }
+  return res;
 });
 // Browser-side log sink (see lib/clientlog.ts). Must be registered before the
 // /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the
