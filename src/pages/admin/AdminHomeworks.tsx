@@ -19,7 +19,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, X, Search, BarChart3, CheckCircle2, XCircle, Hourglass, Paperclip, Save, ChevronDown } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, X, Search, BarChart3, CheckCircle2, XCircle, Hourglass, Paperclip, Save, ChevronDown, Wand2 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -60,13 +61,23 @@ export default function AdminHomeworks() {
   const listQuery = trpc.homeworks.list.useQuery();
   const pickerQuery = trpc.tasks.picker.useQuery();
   const studentsQuery = trpc.homeworks.students.useQuery();
+  const topicsQuery = trpc.topics.list.useQuery();
 
   const [editing, setEditing] = useState<{ id: number; name: string; description: string; studentId: number; taskIds: number[] } | "new" | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [studentId, setStudentId] = useState<string>("");
+  // Множественный выбор учеников при создании
+  const [studentIds, setStudentIds] = useState<number[]>([]);
+  const [studentQuery, setStudentQuery] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
   const [query, setQuery] = useState("");
+  const [topicFilter, setTopicFilter] = useState<string>("all");
+  // Быстрый подбор заданий по темам
+  const [genOpen, setGenOpen] = useState(false);
+  const [genChecked, setGenChecked] = useState<Set<number>>(new Set());
+  const [genCounts, setGenCounts] = useState<Record<number, string>>({});
+  const [genError, setGenError] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
   const [resultsFor, setResultsFor] = useState<{ id: number; name: string } | null>(null);
@@ -76,8 +87,8 @@ export default function AdminHomeworks() {
   );
 
   const createMutation = trpc.homeworks.create.useMutation({
-    onSuccess: () => {
-      setNotice("Домашнее задание назначено ученику");
+    onSuccess: (d) => {
+      setNotice(d.count > 1 ? `Домашнее задание назначено ${d.count} ученикам` : "Домашнее задание назначено ученику");
       closeForm();
       utils.homeworks.list.invalidate();
     },
@@ -102,15 +113,24 @@ export default function AdminHomeworks() {
   const homeworks = listQuery.data ?? [];
   const picker = pickerQuery.data ?? [];
   const students = studentsQuery.data ?? [];
+  const topicsList = topicsQuery.data ?? [];
   const pickerById = useMemo(() => new Map(picker.map((t) => [t.id, t])), [picker]);
+  const topicById = useMemo(() => new Map(topicsList.map((t) => [t.id, t.name])), [topicsList]);
 
   const openNew = () => {
     setEditing("new");
     setName("");
     setDescription("");
     setStudentId("");
+    setStudentIds([]);
+    setStudentQuery("");
     setSelected([]);
     setQuery("");
+    setTopicFilter("all");
+    setGenOpen(false);
+    setGenChecked(new Set());
+    setGenCounts({});
+    setGenError("");
     setFormError("");
   };
   const openEdit = async (h: { id: number; name: string; description: string | null }) => {
@@ -131,19 +151,33 @@ export default function AdminHomeworks() {
       setFormError("Введите название домашнего задания");
       return;
     }
-    if (!studentId) {
-      setFormError("Выберите ученика, которому назначается задание");
-      return;
-    }
     if (!selected.length) {
       setFormError("Добавьте хотя бы одно задание");
       return;
     }
-    const input = { name: name.trim(), description: description.trim(), studentId: Number(studentId), taskIds: selected };
     if (editing === "new") {
-      await createMutation.mutateAsync(input);
+      if (!studentIds.length) {
+        setFormError("Выберите хотя бы одного ученика");
+        return;
+      }
+      await createMutation.mutateAsync({
+        name: name.trim(),
+        description: description.trim(),
+        studentIds,
+        taskIds: selected,
+      });
     } else if (editing) {
-      await updateMutation.mutateAsync({ id: editing.id, ...input });
+      if (!studentId) {
+        setFormError("Выберите ученика, которому назначается задание");
+        return;
+      }
+      await updateMutation.mutateAsync({
+        id: editing.id,
+        name: name.trim(),
+        description: description.trim(),
+        studentId: Number(studentId),
+        taskIds: selected,
+      });
     }
   };
 
@@ -162,12 +196,79 @@ export default function AdminHomeworks() {
     });
   };
 
+  // Выбор учеников при создании: чекбоксы + «выбрать всех» по текущему поиску
+  const toggleStudent = (id: number, checked: boolean) => {
+    setStudentIds((prev) => (checked ? [...new Set([...prev, id])] : prev.filter((x) => x !== id)));
+  };
+  const selectAllStudents = () => {
+    setStudentIds((prev) => [...new Set([...prev, ...filteredStudents.map((s) => s.id)])]);
+  };
+
+  // Быстрый подбор: из каждой отмеченной темы берём указанное число случайных заданий
+  const toggleGenTopic = (id: number, checked: boolean) => {
+    setGenChecked((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+  const generateRandom = () => {
+    setGenError("");
+    const picked: number[] = [];
+    const problems: string[] = [];
+    for (const t of topicsList) {
+      if (!genChecked.has(t.id)) continue;
+      const raw = (genCounts[t.id] ?? "").trim();
+      const n = raw === "" ? 0 : Number(raw);
+      if (!Number.isInteger(n) || n < 1) {
+        problems.push(`«${t.name}» — укажите целое количество от 1`);
+        continue;
+      }
+      const pool = picker.filter((p) => p.topicId === t.id);
+      if (n > pool.length) {
+        problems.push(`«${t.name}» — запрошено ${n}, в базе всего ${pool.length}`);
+        continue;
+      }
+      const shuffled = [...pool];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      picked.push(...shuffled.slice(0, n).map((p) => p.id));
+    }
+    if (problems.length) {
+      setGenError(problems.join("; "));
+      return;
+    }
+    if (!picked.length) {
+      setGenError("Отметьте хотя бы одну тему и укажите количество заданий");
+      return;
+    }
+    if (selected.length > 0) {
+      const ok = window.confirm(
+        `Случайная подборка заменит уже выбранные задания (${selected.length} шт.). Продолжить?`,
+      );
+      if (!ok) return;
+    }
+    setSelected(picked);
+    setGenOpen(false);
+  };
+
+  const sq = studentQuery.trim().toLowerCase();
+  const filteredStudents = students.filter(
+    (s) => !sq || s.username.toLowerCase().includes(sq) || (s.email ?? "").toLowerCase().includes(sq),
+  );
+
   const q = query.trim().toLowerCase();
   const available = picker.filter(
     (t) =>
       !selected.includes(t.id) &&
+      (topicFilter === "all" || t.topicId === Number(topicFilter)) &&
       (!q || String(t.number).includes(q) || (t.title ?? "").toLowerCase().includes(q)),
   );
+
+  const totalScore = selected.reduce((acc, id) => acc + (pickerById.get(id)?.score ?? 1), 0);
 
   const taskLabel = (t: PickerTask | undefined) =>
     t ? `№ ${t.number}${t.isExtended ? " (развёрнутый ответ)" : ""}${t.title ? ` — ${t.title}` : ""}` : "—";
@@ -179,7 +280,7 @@ export default function AdminHomeworks() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-3xl font-bold">Домашние задания</h1>
-          <p className="mt-1 text-muted-foreground">Назначайте задания конкретному ученику.</p>
+          <p className="mt-1 text-muted-foreground">Назначайте задания одному ученику или сразу нескольким.</p>
         </div>
         <Button onClick={openNew}>
           <Plus className="h-4 w-4 mr-1" aria-hidden /> Назначить задание
@@ -233,11 +334,13 @@ export default function AdminHomeworks() {
       </div>
 
       <Dialog open={editing !== null} onOpenChange={(o) => !o && closeForm()}>
-        <DialogContent className="w-[calc(100%-2rem)] max-w-2xl">
+        <DialogContent className="w-[calc(100%-2rem)] max-w-3xl">
           <DialogHeader>
             <DialogTitle>{editing === "new" ? "Назначить домашнее задание" : "Редактировать домашнее задание"}</DialogTitle>
             <DialogDescription>
-              Выберите ученика, добавьте задания из базы и задайте порядок их следования.
+              {editing === "new"
+                ? "Выберите одного или нескольких учеников, добавьте задания из базы и задайте порядок их следования."
+                : "Измените состав заданий или описание — работа останется у назначенного ученика."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -249,21 +352,139 @@ export default function AdminHomeworks() {
               <Label htmlFor="h-desc">Описание</Label>
               <Textarea id="h-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Необязательно" />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="h-student">Ученик</Label>
-              <Select value={studentId} onValueChange={setStudentId}>
-                <SelectTrigger id="h-student" aria-label="Ученик" className="w-full">
-                  <SelectValue placeholder={students.length ? "Выберите ученика…" : "Нет зарегистрированных учеников"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {students.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>{s.email ?? s.username}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            {editing === "new" ? (
+              <div className="space-y-1.5">
+                <Label>Ученики (выбрано: {studentIds.length} из {students.length})</Label>
+                <div className="space-y-2 rounded-2xl border p-3">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden />
+                    <Input
+                      value={studentQuery}
+                      onChange={(e) => setStudentQuery(e.target.value)}
+                      placeholder="Поиск по имени или email…"
+                      className="pl-9"
+                      aria-label="Поиск ученика"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={selectAllStudents} disabled={!filteredStudents.length}>
+                      Выбрать всех{sq ? " по запросу" : ""}
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setStudentIds([])} disabled={!studentIds.length}>
+                      Снять выбор
+                    </Button>
+                  </div>
+                  <ul className="max-h-40 space-y-1 overflow-y-auto pr-1">
+                    {filteredStudents.map((s) => (
+                      <li key={s.id} className="flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5">
+                        <Checkbox
+                          id={`hw-st-${s.id}`}
+                          checked={studentIds.includes(s.id)}
+                          onCheckedChange={(v) => toggleStudent(s.id, v === true)}
+                          aria-label={`Ученик ${s.username}`}
+                        />
+                        <label htmlFor={`hw-st-${s.id}`} className="min-w-0 flex-1 cursor-pointer truncate text-sm">
+                          {s.username}
+                          {s.email && <span className="text-muted-foreground"> · {s.email}</span>}
+                        </label>
+                      </li>
+                    ))}
+                    {filteredStudents.length === 0 && (
+                      <li className="text-sm text-muted-foreground px-1 py-2">Нет учеников по этому запросу.</li>
+                    )}
+                  </ul>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="h-student">Ученик</Label>
+                <Select value={studentId} onValueChange={setStudentId}>
+                  <SelectTrigger id="h-student" aria-label="Ученик" className="w-full">
+                    <SelectValue placeholder={students.length ? "Выберите ученика…" : "Нет зарегистрированных учеников"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {students.map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)}>{s.email ?? s.username}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div className="space-y-2 rounded-2xl border border-dashed p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Быстрый подбор по темам</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setGenOpen((o) => !o);
+                    setGenError("");
+                  }}
+                >
+                  <Wand2 className="h-4 w-4 mr-1" aria-hidden />
+                  {genOpen ? "Скрыть" : "Подобрать задания"}
+                </Button>
+              </div>
+              {!genOpen && (
+                <p className="text-xs text-muted-foreground">
+                  Отметьте темы и укажите, сколько случайных заданий взять из каждой, — подборка
+                  попадёт в список заданий, её можно скорректировать вручную.
+                </p>
+              )}
+              {genOpen && (
+                <div className="space-y-2">
+                  {topicsList.length === 0 && (
+                    <p className="text-sm text-muted-foreground">Тем пока нет — сначала создайте темы и задания.</p>
+                  )}
+                  <ul className="max-h-48 space-y-1 overflow-y-auto pr-1">
+                    {topicsList.map((t) => {
+                      const checked = genChecked.has(t.id);
+                      return (
+                        <li key={t.id} className="flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5">
+                          <Checkbox
+                            id={`hw-gen-topic-${t.id}`}
+                            checked={checked}
+                            onCheckedChange={(v) => toggleGenTopic(t.id, v === true)}
+                            aria-label={`Тема «${t.name}»`}
+                          />
+                          <label htmlFor={`hw-gen-topic-${t.id}`} className="min-w-0 flex-1 cursor-pointer truncate text-sm">
+                            {t.name}
+                            <span className="ml-1.5 text-xs text-muted-foreground">заданий в базе: {t.taskCount}</span>
+                          </label>
+                          <Input
+                            value={genCounts[t.id] ?? ""}
+                            onChange={(e) => {
+                              setGenCounts((prev) => ({ ...prev, [t.id]: e.target.value }));
+                              if (e.target.value.trim() !== "") toggleGenTopic(t.id, true);
+                            }}
+                            inputMode="numeric"
+                            className="h-7 w-16 shrink-0 px-1.5 text-center"
+                            placeholder="0"
+                            aria-label={`Сколько заданий взять из темы «${t.name}»`}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" size="sm" onClick={generateRandom}>
+                      <Wand2 className="h-4 w-4 mr-1" aria-hidden /> Сгенерировать подборку
+                    </Button>
+                    {genError && <p className="text-sm text-red-700 font-medium" role="alert">{genError}</p>}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="space-y-2">
-              <Label>Задания ({selected.length})</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label>Задания ({selected.length}) · максимум {totalScore} баллов</Label>
+                {selected.length > 0 && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setSelected([])}>
+                    <Trash2 className="h-4 w-4 mr-1" aria-hidden /> Очистить список
+                  </Button>
+                )}
+              </div>
               {selected.length > 0 && (
                 <ul className="space-y-1.5">
                   {selected.map((id, i) => (
@@ -284,20 +505,38 @@ export default function AdminHomeworks() {
                   ))}
                 </ul>
               )}
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden />
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Поиск по номеру или названию…"
-                  className="pl-9"
-                  aria-label="Поиск задания для добавления"
-                />
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden />
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Поиск по номеру или названию…"
+                    className="pl-9"
+                    aria-label="Поиск задания для добавления"
+                  />
+                </div>
+                <Select value={topicFilter} onValueChange={setTopicFilter}>
+                  <SelectTrigger aria-label="Фильтр по теме" className="sm:w-56">
+                    <SelectValue placeholder="Все темы" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Все темы</SelectItem>
+                    {topicsList.map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
                 {available.slice(0, 50).map((t) => (
                   <li key={t.id} className="flex items-center gap-2 rounded-xl border px-2.5 py-1.5">
                     <span className="min-w-0 flex-1 truncate text-sm">{taskLabel(t)}</span>
+                    {topicById.get(t.topicId) && (
+                      <span className="shrink-0 hidden rounded-full border px-2 py-0.5 text-xs text-muted-foreground md:inline-block">
+                        {topicById.get(t.topicId)}
+                      </span>
+                    )}
                     <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={() => setSelected((prev) => [...prev, t.id])}>
                       <Plus className="h-4 w-4 mr-1" aria-hidden /> Добавить
                     </Button>

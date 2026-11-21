@@ -14,18 +14,36 @@ import {
 } from "../../db/schema";
 import { publicTask } from "./tasks";
 
-const homeworkInput = z.object({
+const baseHomeworkInput = z.object({
   name: z.string().trim().min(1, "Введите название домашнего задания").max(255),
   description: z.string().trim().max(2000).optional().default(""),
-  // Ученик, которому назначается задание
-  studentId: z.number().int().positive("Выберите ученика"),
   // id заданий из базы в порядке следования
   taskIds: z.array(z.number().int().positive()).min(1, "Добавьте хотя бы одно задание").max(100),
 });
 
-async function validateRefs(db: ReturnType<typeof getDb>, studentId: number, taskIds: number[]) {
-  const [st] = await db.select({ id: students.id }).from(students).where(eq(students.id, studentId)).limit(1);
-  if (!st) throw new TRPCError({ code: "BAD_REQUEST", message: "Ученик не найден" });
+// Создание: одна и та же работа назначается сразу нескольким ученикам
+const homeworkCreateInput = baseHomeworkInput.extend({
+  studentIds: z
+    .array(z.number().int().positive("Выберите ученика"))
+    .min(1, "Выберите ученика")
+    .max(100, "Не более 100 учеников за раз"),
+});
+
+// Редактирование: работа уже привязана к конкретному ученику
+const homeworkUpdateInput = baseHomeworkInput.extend({
+  id: z.number().int().positive(),
+  studentId: z.number().int().positive("Выберите ученика"),
+});
+
+async function validateRefs(db: ReturnType<typeof getDb>, studentIds: number[], taskIds: number[]) {
+  const uniqueStudents = [...new Set(studentIds)];
+  const foundStudents = await db
+    .select({ id: students.id })
+    .from(students)
+    .where(inArray(students.id, uniqueStudents));
+  if (foundStudents.length !== uniqueStudents.length) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Некоторые ученики не найдены" });
+  }
   const unique = [...new Set(taskIds)];
   if (unique.length !== taskIds.length) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Задание добавлено дважды" });
@@ -181,26 +199,28 @@ export const homeworksRouter = createRouter({
       };
     }),
 
-  create: adminProcedure.input(homeworkInput).mutation(async ({ input }) => {
+  create: adminProcedure.input(homeworkCreateInput).mutation(async ({ input }) => {
     const db = getDb();
-    await validateRefs(db, input.studentId, input.taskIds);
-    const [res] = await db.insert(homeworks).values({
-      name: input.name,
-      description: input.description || null,
-      studentId: input.studentId,
-    });
-    const homeworkId = Number(res.insertId);
-    await replaceHomeworkTasks(db, homeworkId, input.taskIds);
-    return { ok: true, id: homeworkId };
+    await validateRefs(db, input.studentIds, input.taskIds);
+    // Одна работа на каждого ученика: ученики выполняют её независимо друг от друга
+    for (const studentId of input.studentIds) {
+      const [res] = await db.insert(homeworks).values({
+        name: input.name,
+        description: input.description || null,
+        studentId,
+      });
+      await replaceHomeworkTasks(db, Number(res.insertId), input.taskIds);
+    }
+    return { ok: true, count: input.studentIds.length };
   }),
 
   update: adminProcedure
-    .input(homeworkInput.extend({ id: z.number().int().positive() }))
+    .input(homeworkUpdateInput)
     .mutation(async ({ input }) => {
       const db = getDb();
       const [existing] = await db.select().from(homeworks).where(eq(homeworks.id, input.id)).limit(1);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Домашнее задание не найдено" });
-      await validateRefs(db, input.studentId, input.taskIds);
+      await validateRefs(db, [input.studentId], input.taskIds);
       await db
         .update(homeworks)
         .set({ name: input.name, description: input.description || null, studentId: input.studentId, updatedAt: new Date() })
