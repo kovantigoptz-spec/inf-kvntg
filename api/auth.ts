@@ -5,7 +5,15 @@ import { and, desc, eq, gt } from "drizzle-orm";
 import { env } from "./lib/env";
 
 const SESSION_COOKIE = "oge_session";
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 часов
+// Сессия живёт 30 дней, а при активности пользователя продлевается сама
+// (скользящее продление в createContext: кука перевыпускается, пока срок
+// больше половины не прошёл). По запросу владельца «чтобы не выбрасывало»:
+// раньше было 12 часов.
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+export const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
+// Продлеваем сессию, когда до конца срока осталось меньше 2/3 TTL
+// (т.е. пользователь, заходящий хотя бы раз в ~20 дней, не замечает сброса).
+const SESSION_RENEW_THRESHOLD_MS = (SESSION_TTL_MS * 2) / 3;
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -32,6 +40,11 @@ export function createSessionToken(adminId: number): string {
 }
 
 export function parseSessionToken(token: string | undefined): number | null {
+  return parseSessionTokenFull(token)?.id ?? null;
+}
+
+// Полный разбор админского токена: id и срок, для скользящего продления сессии.
+export function parseSessionTokenFull(token: string | undefined): { id: number; expiry: number } | null {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -45,7 +58,19 @@ export function parseSessionToken(token: string | undefined): number | null {
   if (!Number.isFinite(expiry) || expiry < Date.now()) return null;
   const id = Number(idStr);
   if (!Number.isInteger(id) || id <= 0) return null;
-  return id;
+  return { id, expiry };
+}
+
+// Строка Set-Cookie для сессии — единая для login/OAuth/продления в context.ts.
+export function buildSessionCookie(token: string, maxAgeSec: number, secure: boolean): string {
+  const base = `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${maxAgeSec}`;
+  return secure ? `${base}; Secure; SameSite=Lax` : `${base}; SameSite=Lax`;
+}
+
+// Скользящее продление: true, если сессию пора перевыпустить (срок вышел за
+// порог — до конца осталось меньше SESSION_RENEW_THRESHOLD_MS).
+export function shouldRenewSession(expiry: number): boolean {
+  return expiry - Date.now() < SESSION_RENEW_THRESHOLD_MS;
 }
 
 export function sessionCookieName(): string {
@@ -60,6 +85,11 @@ export function createStudentSessionToken(studentId: number): string {
 }
 
 export function parseStudentSessionToken(token: string | undefined): number | null {
+  return parseStudentSessionTokenFull(token)?.id ?? null;
+}
+
+// Полный разбор студенческого токена: id и срок (для скользящего продления).
+export function parseStudentSessionTokenFull(token: string | undefined): { id: number; expiry: number } | null {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 4 || parts[0] !== "s") return null;
@@ -72,7 +102,7 @@ export function parseStudentSessionToken(token: string | undefined): number | nu
   if (!Number.isFinite(expiry) || expiry < Date.now()) return null;
   const id = Number(parts[1]);
   if (!Number.isInteger(id) || id <= 0) return null;
-  return id;
+  return { id, expiry };
 }
 
 export async function getStudentById(id: number) {

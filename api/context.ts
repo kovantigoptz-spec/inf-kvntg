@@ -1,10 +1,15 @@
 import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
 import {
-  parseSessionToken,
-  parseStudentSessionToken,
+  parseSessionTokenFull,
+  parseStudentSessionTokenFull,
+  createSessionToken,
+  createStudentSessionToken,
+  buildSessionCookie,
+  shouldRenewSession,
   getAdminById,
   getStudentById,
   sessionCookieName,
+  SESSION_TTL_SECONDS,
 } from "./auth";
 import type { admins, students } from "../db/schema";
 
@@ -38,20 +43,33 @@ export async function createContext(
   const token = cookies[sessionCookieName()];
 
   let admin: AdminUser | null = null;
-  const adminId = parseSessionToken(token);
-  if (adminId) {
-    admin = await getAdminById(adminId);
+  const adminSession = parseSessionTokenFull(token);
+  if (adminSession) {
+    admin = await getAdminById(adminSession.id);
   }
 
   let student: StudentUser | null = null;
+  let studentSession: { id: number; expiry: number } | null = null;
   if (!admin) {
-    const studentId = parseStudentSessionToken(token);
-    if (studentId) {
-      student = await getStudentById(studentId);
+    studentSession = parseStudentSessionTokenFull(token);
+    if (studentSession) {
+      student = await getStudentById(studentSession.id);
       // Заблокированного ученика считаем неавторизованным: studentProcedure вернёт 401,
       // интерфейс покажет форму входа. Сама кука при этом остаётся валидной.
       if (student && student.blockedAt) student = null;
     }
+  }
+
+  // Скользящее продление сессии: пока пользователь активен, сброса нет —
+  // кука перевыпускается с полным сроком, когда старый подходит к порогу.
+  const actor = admin ? ({ kind: "admin" as const, session: adminSession }) : student ? ({ kind: "student" as const, session: studentSession }) : null;
+  if (actor?.session && shouldRenewSession(actor.session.expiry)) {
+    const fresh =
+      actor.kind === "admin"
+        ? createSessionToken(actor.session.id)
+        : createStudentSessionToken(actor.session.id);
+    const secure = (opts.req.headers.get("x-forwarded-proto") ?? "") === "https";
+    opts.resHeaders.append("set-cookie", buildSessionCookie(fresh, SESSION_TTL_SECONDS, secure));
   }
 
   return { req: opts.req, resHeaders: opts.resHeaders, admin, student };

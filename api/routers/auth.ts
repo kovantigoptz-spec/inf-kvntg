@@ -24,6 +24,8 @@ import {
   lastPasswordResetCreatedAt,
   updateAdminPassword,
   sessionCookieName,
+  buildSessionCookie,
+  SESSION_TTL_SECONDS,
 } from "../auth";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../lib/mail";
 import { verifyCaptcha, clientIp } from "../lib/captcha";
@@ -67,8 +69,7 @@ function recordFail(key: string) {
 function sessionCookie(c: { req: { header: (n: string) => string | undefined; url: string } }, token: string, maxAge: number): string {
   const proto = c.req.header("x-forwarded-proto") ?? "";
   const secure = proto === "https" || new URL(c.req.url).protocol === "https:";
-  const base = `${sessionCookieName()}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${maxAge}`;
-  return secure ? `${base}; Secure; SameSite=Lax` : `${base}; SameSite=Lax`;
+  return buildSessionCookie(token, maxAge, secure);
 }
 
 // Origin для ссылок в письмах. В проде — ТОЛЬКО из env (APP_ORIGIN):
@@ -123,7 +124,7 @@ authRoutes.post("/login", async (c) => {
   if (admin && verifyPassword(parsed.data.password, admin.passwordHash)) {
     attempts.delete(key);
     const token = createSessionToken(admin.id);
-    c.header("set-cookie", sessionCookie(c, token, 60 * 60 * 12));
+    c.header("set-cookie", sessionCookie(c, token, SESSION_TTL_SECONDS));
     return c.json({ admin: { id: admin.id, username: admin.username } });
   }
   // Сначала ищем по email (он уникален для новых аккаунтов), затем по имени
@@ -149,7 +150,7 @@ authRoutes.post("/login", async (c) => {
   }
   attempts.delete(key);
   const token = createStudentSessionToken(student.id);
-  c.header("set-cookie", sessionCookie(c, token, 60 * 60 * 12));
+  c.header("set-cookie", sessionCookie(c, token, SESSION_TTL_SECONDS));
   return c.json({ student: studentPayload(student) });
 });
 
@@ -348,7 +349,7 @@ authRoutes.post("/reset-password", async (c) => {
     return c.json({ error: "Учётная запись недоступна" }, 403);
   }
   const token = createStudentSessionToken(student.id);
-  c.header("set-cookie", sessionCookie(c, token, 60 * 60 * 12));
+  c.header("set-cookie", sessionCookie(c, token, SESSION_TTL_SECONDS));
   return c.json({ student: studentPayload(student) });
 });
 

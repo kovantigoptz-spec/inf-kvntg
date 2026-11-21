@@ -5,7 +5,8 @@ import { log } from "../lib/logger";
 import {
   createStudentSessionToken,
   findOrCreateOauthStudent,
-  sessionCookieName,
+  buildSessionCookie,
+  SESSION_TTL_SECONDS,
 } from "../auth";
 
 export const oauthRoutes = new Hono();
@@ -47,8 +48,7 @@ function sessionCookie(
 ): string {
   const proto = c.req.header("x-forwarded-proto") ?? "";
   const secure = proto === "https" || new URL(c.req.url).protocol === "https:";
-  const base = `${sessionCookieName()}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${maxAge}`;
-  return secure ? `${base}; Secure; SameSite=Lax` : `${base}; SameSite=Lax`;
+  return buildSessionCookie(token, maxAge, secure);
 }
 
 type OauthState = { state: string; verifier?: string; exp: number };
@@ -222,7 +222,7 @@ oauthRoutes.get("/vk/callback", async (c) => {
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Не удалось выполнить вход. Попробуйте позже.");
   }
-  c.header("set-cookie", sessionCookie(c, createStudentSessionToken(student.id), 60 * 60 * 12));
+  c.header("set-cookie", sessionCookie(c, createStudentSessionToken(student.id), SESSION_TTL_SECONDS));
   return c.redirect("/dashboard");
 });
 
@@ -320,6 +320,6 @@ oauthRoutes.get("/yandex/callback", async (c) => {
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Не удалось выполнить вход. Попробуйте позже.");
   }
-  c.header("set-cookie", sessionCookie(c, createStudentSessionToken(student.id), 60 * 60 * 12));
+  c.header("set-cookie", sessionCookie(c, createStudentSessionToken(student.id), SESSION_TTL_SECONDS));
   return c.redirect("/dashboard");
 });
