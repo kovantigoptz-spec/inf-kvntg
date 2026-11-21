@@ -30,8 +30,19 @@ export async function verifyCaptcha(token: string, remoteIp?: string): Promise<b
   }
 }
 
+// Реальный IP клиента. nginx выставляет X-Real-IP = $remote_addr (клиент
+// подменить не может — прокси перезаписывает заголовок). X-Forwarded-For
+// клиент дополняет сам, поэтому берём ПОСЛЕДНЕЕ значение (nginx дописывает
+// реальный IP в конец): первое значение подделывается тривиально и ротация
+// XFF обходила все прикладные лимиты (security audit 22.11).
 export function clientIp(c: { req: { header: (n: string) => string | undefined } }): string | undefined {
+  const real = c.req.header("x-real-ip")?.trim();
+  if (real) return real;
   const fwd = c.req.header("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
+  if (fwd) {
+    const parts = fwd.split(",");
+    const last = parts[parts.length - 1]?.trim();
+    if (last) return last;
+  }
   return undefined;
 }

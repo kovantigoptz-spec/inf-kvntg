@@ -37,7 +37,7 @@ export const filesRouter = createRouter({
     .mutation(async ({ input }) => {
       const ext = IMAGE_TYPES[input.contentType];
       if (!ext) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Допустимы только изображения (PNG, JPEG, GIF, WebP, SVG)" });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Допустимы только изображения (PNG, JPEG, GIF, WebP)" });
       }
       const bytes = Uint8Array.from(Buffer.from(input.contentBase64, "base64"));
       if (bytes.length > 8 * 1024 * 1024) {
@@ -75,9 +75,18 @@ export const filesRouter = createRouter({
       if (bytes.length > 20 * 1024 * 1024) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Файл больше 20 МБ" });
       }
-      // Оригинальное расширение из имени файла, если оно безопасно
+      // Расширение файла — только из белого списка для ДАННОГО MIME-типа:
+      // раньше любое alnum-расширение принималось при разрешённом contentType,
+      // и файл можно было раздать с подставным расширением (security audit).
+      const ALLOWED_EXTS: Record<string, string[]> = {
+        "image/jpeg": ["jpg", "jpeg"],
+        "image/gif": ["gif"],
+        "image/webp": ["webp"],
+        "text/plain": ["txt"],
+        "text/csv": ["csv", "txt"],
+      };
       const origExt = input.name.includes(".") ? input.name.split(".").pop()!.toLowerCase() : "";
-      const finalExt = /^[a-z0-9]{1,8}$/.test(origExt) ? origExt : ext;
+      const finalExt = (ALLOWED_EXTS[input.contentType] ?? [ext]).includes(origExt) ? origExt : ext;
       const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${finalExt}`;
       const saved = await storage.uploadFile({
         fileContent: bytes,

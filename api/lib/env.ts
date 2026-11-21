@@ -33,4 +33,9 @@ export const env = {
   // Яндекс SmartCaptcha (CAPTCHA на формах регистрации/входа/восстановления).
   // Без серверного ключа проверка не выполняется — режим разработки.
   smartCaptchaServerKey: optional("SMARTCAPTCHA_SERVER_KEY"),
+  // Канонический origin сайта (https://inf-kvntg.ru). Ссылки в письмах
+  // (подтверждение email, сброс пароля) и OAuth redirect_uri строим ТОЛЬКО
+  // отсюда, а не от заголовка Host: иначе возможен host header injection —
+  // отравление ссылки сброса пароля (password reset poisoning).
+  appOrigin: optional("APP_ORIGIN"),
 };

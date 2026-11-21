@@ -27,6 +27,7 @@ import {
 } from "../auth";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../lib/mail";
 import { verifyCaptcha, clientIp } from "../lib/captcha";
+import { env } from "../lib/env";
 import { log } from "../lib/logger";
 import { randomBytes } from "crypto";
 
@@ -70,9 +71,15 @@ function sessionCookie(c: { req: { header: (n: string) => string | undefined; ur
   return secure ? `${base}; Secure; SameSite=Lax` : `${base}; SameSite=Lax`;
 }
 
+// Origin для ссылок в письмах. В проде — ТОЛЬКО из env (APP_ORIGIN):
+// заголовок Host клиент подменяет элементарно, и если строить ссылку сброса
+// пароля от него, ссылку можно отравить чужим доменом (password reset
+// poisoning — токен утекает атакующему, когда жертва кликает «чистую» ссылку).
+// Фолбэк на заголовки — только для локальной разработки без APP_ORIGIN.
 function requestOrigin(c: {
   req: { header: (n: string) => string | undefined; url: string };
 }): string {
+  if (env.appOrigin) return env.appOrigin;
   const proto = c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol.replace(":", "");
   const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? new URL(c.req.url).host;
   return `${proto}://${host}`;
@@ -107,7 +114,7 @@ authRoutes.post("/login", async (c) => {
     return c.json({ error: "Пройдите проверку CAPTCHA" }, 400);
   }
   const identifier = parsed.data.username;
-  const ip = c.req.header("x-forwarded-for") ?? "local";
+  const ip = clientIp(c) ?? "local";
   const key = attemptKey(identifier, ip);
   if (isLimited(key)) {
     return c.json({ error: "Слишком много попыток. Попробуйте позже." }, 429);

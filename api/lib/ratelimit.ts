@@ -16,9 +16,18 @@ setInterval(() => {
   }
 }, 60 * 1000).unref();
 
+// Реальный IP клиента — см. комментарий в api/lib/captcha.ts: X-Real-IP от
+// nginx, иначе ПОСЛЕДНЯЯ запись XFF (первую клиент подделывает сам и ротация
+// XFF обходила прикладные лимиты).
 function clientIp(c: { req: { header: (name: string) => string | undefined } }): string {
+  const real = c.req.header("x-real-ip")?.trim();
+  if (real) return real;
   const fwd = c.req.header("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
+  if (fwd) {
+    const parts = fwd.split(",");
+    const last = parts[parts.length - 1]?.trim();
+    if (last) return last;
+  }
   return "local";
 }
 

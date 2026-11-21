@@ -26,10 +26,14 @@ function randomToken(bytes = 32): string {
   return base64url(randomBytes(bytes));
 }
 
-// Origin сайта из заголовков прокси платформы — используется как redirect_uri
+// redirect_uri OAuth-флоу. В проде — ТОЛЬКО из env (APP_ORIGIN): значение
+// должно точно совпадать с зарегистрированным у провайдера, а Host клиент
+// подменяет элементарно (host header injection). Фолбэк на заголовки — для
+// локальной разработки без APP_ORIGIN.
 function requestOrigin(c: {
   req: { header: (n: string) => string | undefined; url: string };
 }): string {
+  if (env.appOrigin) return env.appOrigin;
   const proto = c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol.replace(":", "");
   const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? new URL(c.req.url).host;
   return `${proto}://${host}`;
