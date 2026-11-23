@@ -47,6 +47,8 @@ export async function runMigrations() {
     await addColumn(db, "variant_attempts", "status", "`status` varchar(20) NOT NULL DEFAULT 'graded'");
     await addColumn(db, "variant_attempts", "graded_at", "`graded_at` timestamp NULL DEFAULT NULL");
     await addColumn(db, "variants", "grade_scale", "`grade_scale` text NULL DEFAULT NULL");
+    // Личные назначения вариантов: NULL — общий вариант, иначе id ученика-получателя
+    await addColumn(db, "variants", "student_id", "`student_id` bigint unsigned NULL DEFAULT NULL");
     await addColumn(db, "students", "avatar_url", "`avatar_url` varchar(500) NULL DEFAULT NULL");
     await addColumn(db, "students", "email", "`email` varchar(255) NULL DEFAULT NULL");
     await addColumn(db, "students", "blocked_at", "`blocked_at` timestamp NULL DEFAULT NULL");

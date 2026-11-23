@@ -589,8 +589,8 @@ function StudentDetailDialog({
   const d = detail.data;
   return (
     <Dialog open={studentId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2 flex-wrap">
             {d?.student.username ?? "Загрузка…"}
             {d?.student.blockedAt && <Badge variant="destructive">заблокирован</Badge>}
@@ -606,6 +606,7 @@ function StudentDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
         {detail.isLoading && <p className="text-muted-foreground">Загрузка…</p>}
         {detail.isError && (
           <p className="text-red-700" role="alert">
@@ -801,6 +802,7 @@ function StudentDetailDialog({
             </div>
           </div>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );

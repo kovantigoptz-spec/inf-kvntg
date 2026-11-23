@@ -1,12 +1,18 @@
+import { useMemo } from "react";
 import { Link } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, Play } from "lucide-react";
+import { ClipboardList, Play, UserRound } from "lucide-react";
 
 export default function Variants() {
   const listQuery = trpc.variants.list.useQuery();
-  const variants = listQuery.data ?? [];
+  const rawVariants = listQuery.data ?? [];
+  // Личные назначенные варианты — первыми
+  const variants = useMemo(
+    () => [...rawVariants].sort((a, b) => Number(b.studentId !== null) - Number(a.studentId !== null)),
+    [rawVariants],
+  );
   const { user } = useAuth();
 
   return (
@@ -25,8 +31,12 @@ export default function Variants() {
         {variants.map((v, i) => (
           <div key={v.id} className={`glass rounded-3xl p-6 anim-in-${(i % 3) + 1}`}>
             <p className="inline-flex items-center gap-2 rounded-full border border-white/60 bg-white/50 px-3 py-1 text-xs font-medium text-primary backdrop-blur-xl dark:border-white/15 dark:bg-white/10 dark:text-blue-300">
-              <ClipboardList className="h-3.5 w-3.5" aria-hidden />
-              Пробный вариант ОГЭ
+              {v.studentId !== null ? (
+                <UserRound className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <ClipboardList className="h-3.5 w-3.5" aria-hidden />
+              )}
+              {v.studentId !== null ? "Личное задание" : "Пробный вариант ОГЭ"}
             </p>
             <h2 className="mt-3 text-xl font-semibold">{v.name}</h2>
             {v.description && <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2">{v.description}</p>}

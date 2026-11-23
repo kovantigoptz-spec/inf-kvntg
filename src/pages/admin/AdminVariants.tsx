@@ -12,7 +12,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, X, Search, BarChart3, Hourglass, Paperclip, Save, ChevronDown, Wand2 } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, X, Search, BarChart3, Hourglass, Paperclip, Save, ChevronDown, Wand2, UserPlus, Users } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -70,6 +70,23 @@ export default function AdminVariants() {
     { enabled: resultsFor !== null },
   );
   const topicsQuery = trpc.topics.list.useQuery();
+  // Назначение варианта ученикам: выбранный вариант и выбранные ученики
+  const studentsQuery = trpc.homeworks.students.useQuery();
+  const [assignFor, setAssignFor] = useState<{ id: number; name: string } | null>(null);
+  const [assignStudentIds, setAssignStudentIds] = useState<number[]>([]);
+  const [assignQuery, setAssignQuery] = useState("");
+  const [assignError, setAssignError] = useState("");
+  const assignMutation = trpc.variants.assign.useMutation({
+    onSuccess: (d) => {
+      setNotice(d.count > 1 ? `Вариант назначен ${d.count} ученикам` : "Вариант назначен ученику");
+      setAssignFor(null);
+      setAssignStudentIds([]);
+      setAssignQuery("");
+      setAssignError("");
+      utils.variants.list.invalidate();
+    },
+    onError: (e) => setAssignError(e.message),
+  });
   // Случайная генерация: отмеченные темы и количество заданий по каждой теме
   const [genOpen, setGenOpen] = useState(false);
   const [genChecked, setGenChecked] = useState<Set<number>>(new Set());
@@ -110,6 +127,32 @@ export default function AdminVariants() {
     setGenChecked(new Set());
     setGenCounts({});
     setGenError("");
+  };
+
+  const studentsList = studentsQuery.data ?? [];
+  const aq = assignQuery.trim().toLowerCase();
+  const filteredAssignStudents = studentsList.filter(
+    (s) => !aq || s.username.toLowerCase().includes(aq) || (s.email ?? "").toLowerCase().includes(aq),
+  );
+  const toggleAssignStudent = (id: number, checked: boolean) => {
+    setAssignStudentIds((prev) =>
+      checked ? [...new Set([...prev, id])] : prev.filter((x) => x !== id),
+    );
+  };
+  const openAssign = (v: { id: number; name: string }) => {
+    setAssignFor(v);
+    setAssignStudentIds([]);
+    setAssignQuery("");
+    setAssignError("");
+  };
+  const submitAssign = () => {
+    setAssignError("");
+    if (!assignStudentIds.length) {
+      setAssignError("Выберите хотя бы одного ученика");
+      return;
+    }
+    if (!assignFor) return;
+    assignMutation.mutateAsync({ variantId: assignFor.id, studentIds: assignStudentIds });
   };
 
   const openNew = () => {
@@ -275,12 +318,25 @@ export default function AdminVariants() {
           <div key={v.id} className="rounded-2xl border bg-card p-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="min-w-0 flex-1 basis-40">
-                <div className="font-medium">{v.name}</div>
+                <div className="font-medium">
+                  {v.name}
+                  {v.studentId !== null && (
+                    <span className="ml-2 inline-flex items-center rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                      <UserPlus className="h-3 w-3 mr-1" aria-hidden />
+                      Назначен: {v.studentUsername}
+                    </span>
+                  )}
+                </div>
                 {v.description && <div className="text-sm text-muted-foreground truncate">{v.description}</div>}
               </div>
               <span className="text-sm text-muted-foreground shrink-0">Заданий: {v.taskCount}</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
+              {v.studentId === null && (
+                <Button variant="outline" size="sm" onClick={() => openAssign({ id: v.id, name: v.name })}>
+                  <UserPlus className="h-4 w-4 mr-1" aria-hidden /> Назначить ученику
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={() => setResultsFor({ id: v.id, name: v.name })}>
                 <BarChart3 className="h-4 w-4 mr-1" aria-hidden /> Результаты
               </Button>
@@ -453,6 +509,104 @@ export default function AdminVariants() {
             <Button variant="outline" onClick={closeForm}>Отмена</Button>
             <Button onClick={() => void save()} disabled={createMutation.isPending || updateMutation.isPending}>
               {editing === "new" ? "Добавить вариант" : "Сохранить изменения"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={assignFor !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setAssignFor(null);
+            setAssignStudentIds([]);
+            setAssignQuery("");
+            setAssignError("");
+          }
+        }}
+      >
+        <DialogContent className="w-[calc(100%-2rem)] max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Назначить вариант «{assignFor?.name}»</DialogTitle>
+            <DialogDescription>
+              Для каждого выбранного ученика будет создана личная копия варианта — она появится
+              у него на странице «Варианты», а результаты решения попадут в общую статистику.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label>Ученики (выбрано: {assignStudentIds.length} из {studentsList.length})</Label>
+              <div className="rounded-xl border p-2.5 space-y-2">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden />
+                  <Input
+                    value={assignQuery}
+                    onChange={(e) => setAssignQuery(e.target.value)}
+                    placeholder="Поиск по имени или email…"
+                    className="pl-9"
+                    aria-label="Поиск ученика"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setAssignStudentIds((prev) => [...new Set([...prev, ...filteredAssignStudents.map((s) => s.id)])])
+                    }
+                  >
+                    <Users className="h-4 w-4 mr-1" aria-hidden />
+                    Выбрать всех{aq ? " по запросу" : ""}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setAssignStudentIds([])}>
+                    Снять выбор
+                  </Button>
+                </div>
+                <ul className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                  {filteredAssignStudents.map((s) => (
+                    <li key={s.id} className="flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5">
+                      <Checkbox
+                        id={`assign-st-${s.id}`}
+                        checked={assignStudentIds.includes(s.id)}
+                        onCheckedChange={(v) => toggleAssignStudent(s.id, v === true)}
+                        aria-label={`Ученик ${s.username}`}
+                      />
+                      <label htmlFor={`assign-st-${s.id}`} className="min-w-0 flex-1 cursor-pointer truncate text-sm">
+                        {s.username}
+                        <span className="ml-1.5 text-xs text-muted-foreground">{s.email}</span>
+                      </label>
+                    </li>
+                  ))}
+                  {filteredAssignStudents.length === 0 && (
+                    <li className="px-1 py-2 text-sm text-muted-foreground">Нет учеников по этому запросу.</li>
+                  )}
+                </ul>
+              </div>
+            </div>
+            {assignError && <p className="text-sm text-red-700 font-medium" role="alert">{assignError}</p>}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAssignFor(null);
+                setAssignStudentIds([]);
+                setAssignQuery("");
+                setAssignError("");
+              }}
+            >
+              Отмена
+            </Button>
+            <Button
+              onClick={() => void submitAssign()}
+              disabled={assignMutation.isPending || assignStudentIds.length === 0}
+            >
+              {assignMutation.isPending
+                ? "Назначение…"
+                : assignStudentIds.length > 1
+                  ? `Назначить ${assignStudentIds.length} ученикам`
+                  : "Назначить ученику"}
             </Button>
           </DialogFooter>
         </DialogContent>

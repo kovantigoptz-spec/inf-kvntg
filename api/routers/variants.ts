@@ -89,31 +89,59 @@ async function validateTaskIds(db: ReturnType<typeof getDb>, taskIds: number[]) 
   }
 }
 
+type VariantCtx = { student?: { id: number } | null; admin?: { id: number } | null };
+
+// Личный (назначенный) вариант доступен только его ученику и администратору
+function assertVariantAccess(v: { studentId: number | null }, ctx: VariantCtx) {
+  if (v.studentId === null) return;
+  if (ctx.admin) return;
+  if (ctx.student && Number(v.studentId) === ctx.student.id) return;
+  throw new TRPCError({ code: "NOT_FOUND", message: "Вариант не найден" });
+}
+
 export const variantsRouter = createRouter({
-  // Публичный список вариантов для страницы «Варианты»
-  list: publicQuery.query(async () => {
+  // Список вариантов для страницы «Варианты»: общие видят все, личные —
+  // только назначенный ученик (и администратор в админке)
+  list: publicQuery.query(async ({ ctx }) => {
     const db = getDb();
-    const rows = await db.select().from(variants).orderBy(asc(variants.id));
+    const rows = await db
+      .select({
+        id: variants.id,
+        name: variants.name,
+        description: variants.description,
+        studentId: variants.studentId,
+        studentUsername: students.username,
+      })
+      .from(variants)
+      .leftJoin(students, eq(students.id, variants.studentId))
+      .orderBy(asc(variants.id));
+    const visible = rows.filter((v) => {
+      if (v.studentId === null || ctx.admin) return true;
+      return ctx.student ? Number(v.studentId) === ctx.student.id : false;
+    });
     const counts = await db.select().from(variantTasks);
     const byVariant = new Map<number, number>();
     for (const c of counts) {
       byVariant.set(c.variantId, (byVariant.get(c.variantId) ?? 0) + 1);
     }
-    return rows.map((v) => ({
+    return visible.map((v) => ({
       id: v.id,
       name: v.name,
       description: v.description,
       taskCount: byVariant.get(v.id) ?? 0,
+      studentId: v.studentId === null ? null : Number(v.studentId),
+      studentUsername: v.studentUsername,
     }));
   }),
 
   // Вариант с заданиями для прохождения (без правильных ответов)
   byId: publicQuery
     .input(z.object({ id: z.number().int().positive() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = getDb();
       const [v] = await db.select().from(variants).where(eq(variants.id, input.id)).limit(1);
       if (!v) throw new TRPCError({ code: "NOT_FOUND", message: "Вариант не найден" });
+      assertVariantAccess(v, ctx);
       const rows = await loadVariantTasks(db, v.id);
       return {
         id: v.id,
@@ -133,6 +161,7 @@ export const variantsRouter = createRouter({
       const db = getDb();
       const [v] = await db.select().from(variants).where(eq(variants.id, input.id)).limit(1);
       if (!v) throw new TRPCError({ code: "NOT_FOUND", message: "Вариант не найден" });
+      assertVariantAccess(v, ctx);
       const rows = await loadVariantTasks(db, v.id);
       return {
         tasks: rows.map((r) => {
@@ -225,6 +254,52 @@ export const variantsRouter = createRouter({
       return { ok: true };
     }),
 
+  // Назначение варианта ученикам: для каждого создаётся личная копия варианта
+  // (независимая: редактирование копии не влияет на исходник и на копии других)
+  assign: adminProcedure
+    .input(
+      z.object({
+        variantId: z.number().int().positive(),
+        studentIds: z
+          .array(z.number().int().positive("Выберите ученика"))
+          .min(1, "Выберите ученика")
+          .max(50, "Не более 50 учеников за раз"),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [v] = await db.select().from(variants).where(eq(variants.id, input.variantId)).limit(1);
+      if (!v) throw new TRPCError({ code: "NOT_FOUND", message: "Вариант не найден" });
+      const uniqueStudents = [...new Set(input.studentIds)];
+      const foundStudents = await db
+        .select({ id: students.id })
+        .from(students)
+        .where(inArray(students.id, uniqueStudents));
+      if (foundStudents.length !== uniqueStudents.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Некоторые ученики не найдены" });
+      }
+      const taskRows = await db
+        .select({ taskId: variantTasks.taskId, position: variantTasks.position })
+        .from(variantTasks)
+        .where(eq(variantTasks.variantId, v.id))
+        .orderBy(asc(variantTasks.position), asc(variantTasks.id));
+      for (const studentId of uniqueStudents) {
+        const [res] = await db.insert(variants).values({
+          name: v.name,
+          description: v.description,
+          gradeScale: v.gradeScale,
+          studentId,
+        });
+        const copyId = Number(res.insertId);
+        if (taskRows.length) {
+          await db.insert(variantTasks).values(
+            taskRows.map((t) => ({ variantId: copyId, taskId: t.taskId, position: t.position })),
+          );
+        }
+      }
+      return { ok: true, count: uniqueStudents.length };
+    }),
+
   // Отправка решённого варианта: ответы кратких заданий проверяются автоматически,
   // развёрнутые сдаются файлами и ждут оценки администратора.
   submitAttempt: studentProcedure
@@ -258,6 +333,7 @@ export const variantsRouter = createRouter({
       const db = getDb();
       const [v] = await db.select().from(variants).where(eq(variants.id, input.variantId)).limit(1);
       if (!v) throw new TRPCError({ code: "NOT_FOUND", message: "Вариант не найден" });
+      assertVariantAccess(v, ctx);
 
       const vtRows = await db
         .select({ taskId: variantTasks.taskId, position: variantTasks.position })

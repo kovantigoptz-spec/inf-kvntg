@@ -69,6 +69,8 @@ export const variants = mysqlTable("variants", {
   // Шкала перевода баллов в оценку: JSON [{ grade: 5, minScore: 20 }, ...]
   // Пустая/null — оценка не выставляется.
   gradeScale: text("grade_scale"),
+  // NULL — общий вариант (виден всем); иначе — личная копия, назначенная ученику
+  studentId: bigint("student_id", { mode: "number", unsigned: true }).references(() => students.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
