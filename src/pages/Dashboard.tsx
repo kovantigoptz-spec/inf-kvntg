@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/table";
 import {
   BarChart3, CheckCircle2, ChevronRight, ClipboardList, GraduationCap, Hourglass,
-  MinusCircle, Paperclip, Target, TrendingUp, XCircle,
+  MinusCircle, Paperclip, Play, Target, TrendingUp, XCircle,
 } from "lucide-react";
 
 function StatCard({
@@ -65,6 +65,7 @@ export default function Dashboard() {
   const { student } = useAuth();
   const dash = trpc.students.dashboard.useQuery();
   const homeworksQuery = trpc.homeworks.my.useQuery();
+  const assignedQuery = trpc.variants.myAssigned.useQuery();
 
   const [selectedHw, setSelectedHw] = useState<{ id: number; name: string } | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<{ id: number; name: string } | null>(null);
@@ -79,6 +80,7 @@ export default function Dashboard() {
   );
   const data = dash.data;
   const myHomeworks = homeworksQuery.data ?? [];
+  const myAssigned = assignedQuery.data ?? [];
   const hwRows: ResultRow[] | null = useMemo(() => {
     const d = hwDetail.data;
     if (!d || !d.myAttempt) return null;
@@ -187,6 +189,53 @@ export default function Dashboard() {
                       </span>
                     </div>
                   </button>
+                );
+              })}
+            </div>
+          )}
+
+          <h2 className="mt-10 text-2xl font-bold">Назначенные варианты</h2>
+          {myAssigned.length === 0 ? (
+            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground">
+              Личные варианты не назначены. Как только администратор назначит вам вариант, он появится здесь.
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {myAssigned.map((v) => {
+                const percent = v.latest && v.latest.total > 0 ? Math.round((v.latest.score / v.latest.total) * 100) : 0;
+                return (
+                  <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <div className="font-medium">{v.name}</div>
+                      {v.description && <div className="text-sm text-muted-foreground truncate">{v.description}</div>}
+                    </div>
+                    <span className="text-sm text-muted-foreground shrink-0">Заданий: {v.taskCount}</span>
+                    {v.latest?.status === "submitted" ? (
+                      <span className="text-sm shrink-0 rounded-full border border-amber-400 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+                        На проверке: {v.latest.score} / {v.latest.total}
+                      </span>
+                    ) : v.latest ? (
+                      <span className="text-sm shrink-0 rounded-full border px-2 py-0.5 text-muted-foreground">
+                        Последний результат: {v.latest.score} / {v.latest.total} ({percent}%)
+                      </span>
+                    ) : (
+                      <span className="text-sm shrink-0 rounded-full border px-2 py-0.5 text-amber-600 dark:text-amber-400">
+                        Не решён
+                      </span>
+                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {v.latest && (
+                        <Button variant="outline" size="sm" onClick={() => setSelectedVariant({ id: v.id, name: v.name })}>
+                          <BarChart3 className="h-4 w-4 mr-1" aria-hidden /> Результат
+                        </Button>
+                      )}
+                      <Button asChild size="sm" variant={v.latest ? "outline" : "default"}>
+                        <Link to={`/variants/${v.id}`}>
+                          <Play className="h-4 w-4 mr-1" aria-hidden /> {v.latest ? "Пройти ещё раз" : "Начать"}
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
                 );
               })}
             </div>

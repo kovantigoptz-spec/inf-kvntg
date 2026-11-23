@@ -100,8 +100,9 @@ function assertVariantAccess(v: { studentId: number | null }, ctx: VariantCtx) {
 }
 
 export const variantsRouter = createRouter({
-  // Список вариантов для страницы «Варианты»: общие видят все, личные —
-  // только назначенный ученик (и администратор в админке)
+  // Список вариантов для страницы «Варианты»: только общие варианты.
+  // Личные (назначенные) варианты живут в личном кабинете ученика;
+  // администратору в админке видно всё (в т.ч. кому назначено).
   list: publicQuery.query(async ({ ctx }) => {
     const db = getDb();
     const rows = await db
@@ -115,10 +116,7 @@ export const variantsRouter = createRouter({
       .from(variants)
       .leftJoin(students, eq(students.id, variants.studentId))
       .orderBy(asc(variants.id));
-    const visible = rows.filter((v) => {
-      if (v.studentId === null || ctx.admin) return true;
-      return ctx.student ? Number(v.studentId) === ctx.student.id : false;
-    });
+    const visible = rows.filter((v) => v.studentId === null || !!ctx.admin);
     const counts = await db.select().from(variantTasks);
     const byVariant = new Map<number, number>();
     for (const c of counts) {
@@ -131,6 +129,55 @@ export const variantsRouter = createRouter({
       taskCount: byVariant.get(v.id) ?? 0,
       studentId: v.studentId === null ? null : Number(v.studentId),
       studentUsername: v.studentUsername,
+    }));
+  }),
+
+  // Личные варианты, назначенные текущему ученику (секция личного кабинета)
+  myAssigned: studentProcedure.query(async ({ ctx }) => {
+    const db = getDb();
+    const rows = await db
+      .select({ id: variants.id, name: variants.name, description: variants.description })
+      .from(variants)
+      .where(eq(variants.studentId, ctx.student.id))
+      .orderBy(asc(variants.id));
+    if (!rows.length) return [];
+    const variantIds = rows.map((r) => r.id);
+    const counts = await db
+      .select({ variantId: variantTasks.variantId })
+      .from(variantTasks)
+      .where(inArray(variantTasks.variantId, variantIds));
+    const byVariant = new Map<number, number>();
+    for (const c of counts) {
+      byVariant.set(c.variantId, (byVariant.get(c.variantId) ?? 0) + 1);
+    }
+    const attempts = await db
+      .select({
+        variantId: variantAttempts.variantId,
+        score: variantAttempts.score,
+        total: variantAttempts.total,
+        status: variantAttempts.status,
+      })
+      .from(variantAttempts)
+      .where(
+        and(
+          eq(variantAttempts.studentId, ctx.student.id),
+          inArray(variantAttempts.variantId, variantIds),
+        ),
+      )
+      .orderBy(desc(variantAttempts.id));
+    const latestByVariant = new Map<number, { score: number; total: number; status: string }>();
+    for (const a of attempts) {
+      const key = Number(a.variantId);
+      if (!latestByVariant.has(key)) {
+        latestByVariant.set(key, { score: a.score, total: a.total, status: a.status });
+      }
+    }
+    return rows.map((v) => ({
+      id: v.id,
+      name: v.name,
+      description: v.description,
+      taskCount: byVariant.get(v.id) ?? 0,
+      latest: latestByVariant.get(v.id) ?? null,
     }));
   }),
 
