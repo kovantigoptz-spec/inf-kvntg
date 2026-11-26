@@ -46,8 +46,47 @@ async function resolveActor(c: { req: { header: (name: string) => string | undef
   return null;
 }
 
+// Кэш байтов в памяти процесса: ключи объектного хранилища уникальны
+// (случайный суффикс при загрузке), содержимое по ключу не меняется —
+// поэтому TTL сутки и eviction по старшинству при переполнении.
 const cache = new Map<string, { contentType: string; bytes: Buffer; at: number }>();
-const CACHE_TTL = 10 * 60 * 1000;
+const CACHE_TTL = 24 * 60 * 60 * 1000;
+const CACHE_MAX = 300;
+// Дедупликация одновременных холодных запросов на один ключ (stampede)
+const inflight = new Map<string, Promise<{ contentType: string; bytes: Buffer }>>();
+
+const MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+  ".webp": "image/webp", ".svg": "image/svg+xml", ".bmp": "image/bmp", ".pdf": "application/pdf",
+  ".mp3": "audio/mpeg", ".mp4": "video/mp4",
+};
+
+function guessContentType(key: string): string {
+  const dot = key.lastIndexOf(".");
+  if (dot < 0) return "application/octet-stream";
+  return MIME_BY_EXT[key.slice(dot).toLowerCase()] ?? "application/octet-stream";
+}
+
+async function loadFromStorage(key: string): Promise<{ contentType: string; bytes: Buffer }> {
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const task = (async () => {
+    const bytes = await storage.readFile({ fileKey: key });
+    let contentType = guessContentType(key);
+    if (contentType === "application/octet-stream") {
+      // Редкий ключ без расширения — уточняем тип одним HEAD-запросом
+      const head = await storage.headFile({ fileKey: key });
+      contentType = head.contentType || contentType;
+    }
+    return { contentType, bytes: Buffer.from(bytes) };
+  })();
+  inflight.set(key, task);
+  try {
+    return await task;
+  } finally {
+    inflight.delete(key);
+  }
+}
 
 filesRoutes.get("/:key", async (c) => {
   const key = decodeURIComponent(c.req.param("key"));
@@ -57,15 +96,18 @@ filesRoutes.get("/:key", async (c) => {
   try {
     let hit = cache.get(key);
     if (!hit || hit.at < Date.now() - CACHE_TTL) {
-      const [bytes, head] = await Promise.all([
-        storage.readFile({ fileKey: key }),
-        storage.headFile({ fileKey: key }),
-      ]);
-      hit = { contentType: head.contentType ?? "application/octet-stream", bytes: Buffer.from(bytes), at: Date.now() };
+      const loaded = await loadFromStorage(key);
+      hit = { ...loaded, at: Date.now() };
+      if (cache.size >= CACHE_MAX) {
+        // Удаляем самые старые записи
+        const byAge = [...cache.entries()].sort((a, b) => a[1].at - b[1].at);
+        for (const [k] of byAge.slice(0, Math.ceil(CACHE_MAX / 4))) cache.delete(k);
+      }
       cache.set(key, hit);
     }
     c.header("Content-Type", hit.contentType);
-    c.header("Cache-Control", "public, max-age=3600");
+    // Ключи неизменяемы: картинки можно неделю держать в браузере/CDN-кэшах
+    c.header("Cache-Control", "public, max-age=604800, immutable");
     if (hit.contentType === "image/svg+xml") {
       // SVG может содержать скрипт: при прямом открытии документа-изображения
       // скрипт выполнился бы в нашем origin. CSP без скриптов гасит это.
