@@ -64,6 +64,7 @@ export default function AdminVariants() {
   const [query, setQuery] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showAssigned, setShowAssigned] = useState(false);
   const [resultsFor, setResultsFor] = useState<{ id: number; name: string } | null>(null);
   const attemptsQuery = trpc.variants.attempts.useQuery(
     { variantId: resultsFor?.id ?? 0 },
@@ -117,7 +118,14 @@ export default function AdminVariants() {
     onError: (e) => setNotice(`Ошибка: ${e.message}`),
   });
 
-  const variants = listQuery.data ?? [];
+  const variants = useMemo(
+    () => (listQuery.data ?? []).filter((v) => showAssigned || v.studentId === null),
+    [listQuery.data, showAssigned],
+  );
+  const assignedCount = useMemo(
+    () => (listQuery.data ?? []).filter((v) => v.studentId !== null).length,
+    [listQuery.data],
+  );
   const picker = pickerQuery.data ?? [];
   const pickerById = useMemo(() => new Map(picker.map((t) => [t.id, t])), [picker]);
   const topicsList = topicsQuery.data ?? [];
@@ -310,9 +318,26 @@ export default function AdminVariants() {
       )}
 
       <div className="mt-6 space-y-3">
+        {assignedCount > 0 && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="show-assigned"
+              checked={showAssigned}
+              onCheckedChange={(c) => setShowAssigned(c === true)}
+            />
+            <Label htmlFor="show-assigned" className="text-sm font-normal cursor-pointer">
+              Показывать назначенные лично ({assignedCount})
+            </Label>
+          </div>
+        )}
         {listQuery.isLoading && <p className="text-muted-foreground">Загрузка…</p>}
-        {variants.length === 0 && !listQuery.isLoading && (
+        {!listQuery.isLoading && variants.length === 0 && assignedCount === 0 && (
           <p className="text-muted-foreground">Вариантов пока нет. Добавьте первый вариант.</p>
+        )}
+        {!listQuery.isLoading && variants.length === 0 && assignedCount > 0 && (
+          <p className="text-muted-foreground">
+            Назначенные лично варианты скрыты. Включите показ выше, чтобы увидеть их.
+          </p>
         )}
         {variants.map((v) => (
           <div key={v.id} className="rounded-2xl border bg-card p-4">
