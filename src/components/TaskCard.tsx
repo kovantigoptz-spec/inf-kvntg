@@ -93,6 +93,7 @@ export function TaskCard({
   drawable = false,
   onCorrect,
   onSkip,
+  hideSolution = false,
 }: {
   task: PublicTask;
   topicName: string;
@@ -105,6 +106,8 @@ export function TaskCard({
   onCorrect?: () => void;
   /** Если передан, после трёх неверных попыток появляется кнопка «Пропустить задачу» */
   onSkip?: () => void;
+  /** Скрыть кнопку «Посмотреть решение» (режим «Тренажёр») */
+  hideSolution?: boolean;
 }) {
   const [intAnswer, setIntAnswer] = useState("");
   const [strAnswer, setStrAnswer] = useState("");
@@ -278,6 +281,20 @@ export function TaskCard({
         </div>
         )}
 
+        {hideSolution ? (
+          !task.isExtended && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={doCheck} disabled={check.status === "checking"}>
+                {check.status === "checking" ? "Проверка…" : "Проверить ответ"}
+              </Button>
+              {onSkip && wrongAttempts >= 3 && check.status !== "correct" && (
+                <Button variant="outline" onClick={onSkip}>
+                  <SkipForward className="h-4 w-4 mr-1" aria-hidden /> Пропустить задачу
+                </Button>
+              )}
+            </div>
+          )
+        ) : (
         <Collapsible open={solutionOpen} onOpenChange={setSolutionOpen}>
           <div className="flex flex-wrap items-center gap-3">
             {!task.isExtended && (
@@ -317,6 +334,7 @@ export function TaskCard({
             </div>
           </CollapsibleContent>
         </Collapsible>
+        )}
 
         {check.status === "error" && (
           <div className="flex items-center gap-2 text-amber-700 font-medium" role="alert">

@@ -117,6 +117,7 @@ export default function Trainer() {
           topicName={topicName(data.topicId)}
           isAdmin={false}
           drawable
+          hideSolution
           onCorrect={() => handleCorrect(data.number)}
           onSkip={() => handleSkip(data.number)}
         />

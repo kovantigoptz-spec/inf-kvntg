@@ -274,7 +274,7 @@ export default function VariantTake() {
           <div className="glass rounded-3xl p-5 anim-in sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <p className="text-lg font-bold sm:text-xl">
-                Задание {current + 1} <span className="font-semibold text-muted-foreground">(№{task.number}).</span>
+                Задание {current + 1}
                 {task.isExtended && (
                   <Badge className="ml-2 bg-amber-600 hover:bg-amber-600 align-middle">Развёрнутый ответ</Badge>
                 )}
