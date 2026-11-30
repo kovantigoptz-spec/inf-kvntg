@@ -377,14 +377,14 @@ export default function AdminVariants() {
       </div>
 
       <Dialog open={editing !== null} onOpenChange={(o) => !o && closeForm()}>
-        <DialogContent className="w-[calc(100%-2rem)] max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-2rem)] h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{editing === "new" ? "Добавить вариант" : "Редактировать вариант"}</DialogTitle>
             <DialogDescription>
               Название обязательно. Выберите задания из базы и задайте порядок их следования.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-2 pr-1">
             <div className="space-y-1.5">
               <Label htmlFor="v-name">Название варианта</Label>
               <Input id="v-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Например, Тренировочный вариант № 1" />
@@ -514,7 +514,7 @@ export default function AdminVariants() {
                   aria-label="Поиск задания для добавления"
                 />
               </div>
-              <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
+              <ul className="max-h-96 space-y-1 overflow-y-auto pr-1">
                 {available.slice(0, 50).map((t) => (
                   <li key={t.id} className="flex items-center gap-2 rounded-xl border px-2.5 py-1.5">
                     <span className="min-w-0 flex-1 truncate text-sm">{taskLabel(t)}</span>
@@ -530,7 +530,7 @@ export default function AdminVariants() {
             </div>
             {formError && <p className="text-sm text-red-700 font-medium" role="alert">{formError}</p>}
           </div>
-          <DialogFooter>
+          <DialogFooter className="shrink-0">
             <Button variant="outline" onClick={closeForm}>Отмена</Button>
             <Button onClick={() => void save()} disabled={createMutation.isPending || updateMutation.isPending}>
               {editing === "new" ? "Добавить вариант" : "Сохранить изменения"}
