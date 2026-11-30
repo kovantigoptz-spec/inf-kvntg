@@ -115,6 +115,50 @@ function GuestHeader() {
   );
 }
 
+// Полный подвал: копирайт, документы, контакт. На стартовой странице
+// на десктопе скрыт (вместо него — компактная строка LegalLinks).
+function FullFooter() {
+  return (
+    <footer className="border-t border-border/60">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-sm text-muted-foreground sm:flex-row">
+        <p>© 2026 inf_kvntg</p>
+        <nav className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1" aria-label="Документы">
+          <Link to="/agreement" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
+            Пользовательское соглашение
+          </Link>
+          <Link to="/privacy" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
+            Политика обработки персональных данных
+          </Link>
+        </nav>
+      </div>
+      <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-4 pb-5 text-center text-sm text-muted-foreground">
+        <p>Предложения по сотрудничеству и ответы на вопросы — пишите на адрес:</p>
+        <a
+          href="mailto:kovantigo-ptz@yandex.ru"
+          className="font-medium text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
+        >
+          kovantigo-ptz@yandex.ru
+        </a>
+      </div>
+    </footer>
+  );
+}
+
+// Компактная строка юридических ссылок — десктопный «подвал» стартовой
+// страницы. Одинаковая и там, и у авторизованных страниц.
+export function LegalLinks() {
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 pb-3 text-center text-xs text-muted-foreground">
+      <Link to="/agreement" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
+        Пользовательское соглашение
+      </Link>
+      <Link to="/privacy" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
+        Политика обработки персональных данных
+      </Link>
+    </div>
+  );
+}
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -137,28 +181,24 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       >
         {children}
       </main>
-      <footer className={`border-t border-border/60 ${startScreen ? "lg:hidden" : ""}`}>
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-sm text-muted-foreground sm:flex-row">
-          <p>© 2026 inf_kvntg</p>
-          <nav className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1" aria-label="Документы">
-            <Link to="/agreement" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
-              Пользовательское соглашение
-            </Link>
-            <Link to="/privacy" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
-              Политика обработки персональных данных
-            </Link>
-          </nav>
+      {/* Подвал: у авторизованных — как на стартовой странице (на десктопе
+          компактная строка ссылок, сдвинутая вправо боковой панелью; на
+          мобильном полный подвал). Гостям на стартовой полный подвал
+          показывается только на мобильном. */}
+      {user ? (
+        <>
+          <div className="hidden lg:pl-60 lg:block">
+            <LegalLinks />
+          </div>
+          <div className="lg:hidden">
+            <FullFooter />
+          </div>
+        </>
+      ) : (
+        <div className={startScreen ? "lg:hidden" : ""}>
+          <FullFooter />
         </div>
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-4 pb-5 text-center text-sm text-muted-foreground">
-          <p>Предложения по сотрудничеству и ответы на вопросы — пишите на адрес:</p>
-          <a
-            href="mailto:kovantigo-ptz@yandex.ru"
-            className="font-medium text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
-          >
-            kovantigo-ptz@yandex.ru
-          </a>
-        </div>
-      </footer>
+      )}
       <AgreementBanner />
     </div>
   );
