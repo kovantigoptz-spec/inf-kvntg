@@ -1,4 +1,4 @@
-import { Navigate } from "react-router";
+import { Navigate, Link } from "react-router";
 import { useAuth } from "@/lib/auth";
 import { CheckCircle2 } from "lucide-react";
 
@@ -25,10 +25,11 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-12 lg:py-16 anim-in">
-      <div className="grid overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2">
+    <div className="flex h-full w-full flex-col px-4 py-4 sm:py-6 anim-in">
+      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 items-center">
+        <div className="grid w-full overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2">
         {/* Левая панель — логотип и описание проекта */}
-        <div className="relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-20">
+        <div className="relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-14">
           <div aria-hidden className="pointer-events-none absolute -top-20 -left-16 h-64 w-64 rounded-full bg-white/15 blur-3xl anim-float" />
           <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-12 h-72 w-72 rounded-full bg-teal-300/25 blur-3xl anim-float-2" />
           <div aria-hidden className="pointer-events-none absolute top-1/3 right-1/4 h-48 w-48 rounded-full bg-blue-300/20 blur-3xl anim-glow" />
@@ -61,9 +62,19 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
         </div>
 
         {/* Правая панель — окно с формой */}
-        <div className="glass flex items-center justify-center px-4 py-8 sm:px-8 sm:py-10 lg:py-16">
+        <div className="glass flex items-center justify-center px-4 py-8 sm:px-8 sm:py-10 lg:py-12">
           <div className="w-full max-w-sm">{children}</div>
         </div>
+        </div>
+      </div>
+      {/* Юридические ссылки — вместо подвала, который на десктопе скрыт */}
+      <div className="mx-auto mt-3 flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 pb-1 text-center text-xs text-muted-foreground">
+        <Link to="/agreement" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
+          Пользовательское соглашение
+        </Link>
+        <Link to="/privacy" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
+          Политика обработки персональных данных
+        </Link>
       </div>
     </div>
   );
