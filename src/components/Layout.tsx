@@ -2,25 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { useAuth, displayName } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { LogOut, Menu, X, Sun, Moon, User } from "lucide-react";
+import { LogOut, Menu, X, User } from "lucide-react";
 import AgreementBanner from "@/components/AgreementBanner";
-
-function useTheme() {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
-  const toggle = () => {
-    setDark((prev) => {
-      const next = !prev;
-      document.documentElement.classList.toggle("dark", next);
-      try {
-        localStorage.setItem("znaikod-theme", next ? "dark" : "light");
-      } catch {
-        /* приватный режим — тема не сохранится */
-      }
-      return next;
-    });
-  };
-  return { dark, toggle };
-}
+import ThemeToggle from "@/components/ThemeToggle";
 
 const NAV_ITEMS = [
   { to: "/", label: "Главная", end: true },
@@ -43,7 +27,6 @@ const STUDENT_ITEMS = [{ to: "/dashboard", label: "Личный кабинет" 
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { user, admin, student, logout } = useAuth();
-  const { dark, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
@@ -84,8 +67,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         : "text-muted-foreground hover:bg-white/50 hover:text-foreground dark:hover:bg-white/10"
     }`;
 
+  // Стартовая страница — полноэкранный экран авторизации без шапки
+  // (переключение темы вынесено в правый верхний угол страницы)
+  const hideHeader = location.pathname === "/";
+
   return (
     <div className="page-shift min-h-screen flex flex-col">
+      {!hideHeader && (
       <header className="sticky top-3 z-40 px-4">
         <div className="glass mx-auto max-w-5xl rounded-full pl-4 pr-2 py-2 flex items-center gap-x-2 anim-in">
           <Link to="/" className="flex items-center gap-2 font-bold text-primary shrink-0 mr-1">
@@ -111,16 +99,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </nav>
           <div className="flex-1 md:hidden" />
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="size-9 p-0"
-              onClick={toggle}
-              aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
-              title={dark ? "Светлая тема" : "Тёмная тема"}
-            >
-              {dark ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
-            </Button>
+            <ThemeToggle />
             {user && (
               <span className="flex items-center gap-2">
                 {user.avatarUrl && (
@@ -213,6 +192,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+      )}
       <main className="flex-1 anim-in-1">
         {children}
       </main>
