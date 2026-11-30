@@ -1,0 +1,70 @@
+import { Navigate } from "react-router";
+import { useAuth } from "@/lib/auth";
+import { CheckCircle2 } from "lucide-react";
+
+// Куда отправлять авторизованного пользователя с экранов входа/регистрации
+export function roleHome(role: "admin" | "student"): string {
+  return role === "admin" ? "/admin/dashboard" : "/dashboard";
+}
+
+/**
+ * Экран авторизации: слева панель с логотипом и описанием проекта,
+ * справа — окно с формой (передаётся через children).
+ * Авторизованных пользователей сразу перенаправляет в личный кабинет.
+ */
+export default function AuthScreen({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-24 text-center text-muted-foreground">Загрузка…</div>
+    );
+  }
+  if (user) {
+    return <Navigate to={roleHome(user.role)} replace />;
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-12 lg:py-16 anim-in">
+      <div className="grid overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2">
+        {/* Левая панель — логотип и описание проекта */}
+        <div className="relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-20">
+          <div aria-hidden className="pointer-events-none absolute -top-20 -left-16 h-64 w-64 rounded-full bg-white/15 blur-3xl anim-float" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-12 h-72 w-72 rounded-full bg-teal-300/25 blur-3xl anim-float-2" />
+          <div aria-hidden className="pointer-events-none absolute top-1/3 right-1/4 h-48 w-48 rounded-full bg-blue-300/20 blur-3xl anim-glow" />
+
+          <img
+            src="/logo.png"
+            alt="Логотип inf_kvntg"
+            className="relative size-28 rounded-full shadow-2xl ring-4 ring-white/40 sm:size-36 lg:size-40"
+          />
+          <div className="relative">
+            <p className="text-3xl font-bold tracking-tight">inf_kvntg</p>
+            <p className="mt-2 text-base text-white/85 sm:text-lg">
+              Тренажёр для подготовки к ОГЭ по информатике
+            </p>
+          </div>
+          <ul className="relative space-y-2.5 text-sm text-white/85">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden />
+              База заданий по всем темам экзамена
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden />
+              Проверка ответов на сервере
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden />
+              Разборы решений к каждому заданию
+            </li>
+          </ul>
+        </div>
+
+        {/* Правая панель — окно с формой */}
+        <div className="glass flex items-center justify-center px-4 py-8 sm:px-8 sm:py-10 lg:py-16">
+          <div className="w-full max-w-sm">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

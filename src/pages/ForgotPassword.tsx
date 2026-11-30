@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { CaptchaWidget, captchaEnabled } from "@/components/CaptchaWidget";
+import AuthScreen from "@/components/AuthScreen";
 
 async function requestReset(email: string, captchaToken?: string): Promise<{ ok: boolean; text: string }> {
   try {
@@ -124,7 +125,7 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="mx-auto max-w-sm px-4 py-16">
+    <AuthScreen>
       <Card>
         <CardHeader>
           <CardTitle>Восстановление пароля</CardTitle>
@@ -163,6 +164,6 @@ export default function ForgotPassword() {
           </CardContent>
         )}
       </Card>
-    </div>
+    </AuthScreen>
   );
 }

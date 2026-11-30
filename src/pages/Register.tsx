@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import AuthScreen from "@/components/AuthScreen";
 
 // Экран «Проверьте почту»: с кнопкой повторной отправки (кулдаун 60 секунд)
 // и возможностью вернуться к форме, если email введён с ошибкой.
@@ -118,7 +119,7 @@ export default function Register() {
   };
 
   return (
-    <div className="mx-auto max-w-sm px-4 py-16">
+    <AuthScreen>
       <Card>
         <CardHeader>
           <CardTitle>Регистрация ученика</CardTitle>
@@ -180,6 +181,6 @@ export default function Register() {
           </CardContent>
         )}
       </Card>
-    </div>
+    </AuthScreen>
   );
 }

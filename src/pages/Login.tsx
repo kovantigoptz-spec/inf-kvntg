@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import AuthScreen from "@/components/AuthScreen";
 
 function VkLogo({ className }: { className?: string }) {
   return (
@@ -97,7 +98,7 @@ export default function Login() {
   };
 
   return (
-    <div className="mx-auto max-w-sm px-4 py-16">
+    <AuthScreen>
       <Card>
         <CardHeader>
           <CardTitle>Вход</CardTitle>
@@ -196,6 +197,6 @@ export default function Login() {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </AuthScreen>
   );
 }
