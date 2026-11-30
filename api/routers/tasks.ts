@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq, asc, desc, and, sql, count, like, or } from "drizzle-orm";
+import { eq, ne, asc, desc, and, sql, count, like, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, publicQuery, adminProcedure } from "../middleware";
 import { getDb } from "../queries/connection";
@@ -300,6 +300,36 @@ export const tasksRouter = createRouter({
       const db = getDb();
       const [t] = await db.select().from(tasks).where(eq(tasks.number, input.number)).limit(1);
       return t ? publicTask(t) : null;
+    }),
+
+  // Случайное задание для режима «Тренажёр»: только с кратким ответом
+  // (развёрнутые проверяет администратор и в тренажёр не подходят).
+  // excludeNumber — не показывать подряд ту же задачу. Правильный ответ не уходит клиенту.
+  random: publicQuery
+    .input(
+      z
+        .object({
+          excludeNumber: z.number().int().positive().optional(),
+          // Номер раунда: участвует только в ключе запроса на клиенте,
+          // чтобы каждый раунд тянул новую задачу в обход кэша
+          round: z.number().int().min(0).optional(),
+        })
+        .optional(),
+    )
+    .query(async ({ input }) => {
+      const db = getDb();
+      const where = and(
+        eq(tasks.isExtended, false),
+        input?.excludeNumber ? ne(tasks.number, input.excludeNumber) : undefined,
+      );
+      const [row] = await db
+        .select({ task: tasks, topicName: topics.name })
+        .from(tasks)
+        .innerJoin(topics, eq(tasks.topicId, topics.id))
+        .where(where)
+        .orderBy(sql`rand()`)
+        .limit(1);
+      return row ? { ...publicTask(row.task), topicName: row.topicName } : null;
     }),
 
   // Полные данные для редактирования — только администратор

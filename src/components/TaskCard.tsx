@@ -12,7 +12,7 @@ import { DrawingOverlay } from "./DrawingOverlay";
 import { StudentTableInput } from "./TableEditor";
 import { trpc } from "@/providers/trpc";
 import { sanitizeHtml, looksLikeHtml } from "../../contracts/sanitize";
-import { Pencil, Trash2, ChevronDown, XCircle, Paperclip } from "lucide-react";
+import { Pencil, Trash2, ChevronDown, XCircle, Paperclip, SkipForward } from "lucide-react";
 
 export type PublicTask = {
   id: number;
@@ -91,6 +91,8 @@ export function TaskCard({
   onEdit,
   onDelete,
   drawable = false,
+  onCorrect,
+  onSkip,
 }: {
   task: PublicTask;
   topicName: string;
@@ -99,6 +101,10 @@ export function TaskCard({
   onDelete?: (task: PublicTask) => void;
   /** Кнопка режима рисования поверх карточки (база заданий, вариант) */
   drawable?: boolean;
+  /** Вызывается при верном ответе (режим «Тренажёр») */
+  onCorrect?: () => void;
+  /** Если передан, после трёх неверных попыток появляется кнопка «Пропустить задачу» */
+  onSkip?: () => void;
 }) {
   const [intAnswer, setIntAnswer] = useState("");
   const [strAnswer, setStrAnswer] = useState("");
@@ -154,7 +160,10 @@ export function TaskCard({
         answer = { type: "table" as const, value: { rows, cols, cells: tableCells } };
       }
       const res = await checkMutation.mutateAsync({ number: task.number, answer });
-      if (res.result === "correct") setCheck({ status: "correct" });
+      if (res.result === "correct") {
+        setCheck({ status: "correct" });
+        onCorrect?.();
+      }
       else if (res.result === "empty") setCheck({ status: "error", message: "Введите ответ" });
       else {
         setCheck({ status: "wrong" });
@@ -274,6 +283,11 @@ export function TaskCard({
             {!task.isExtended && (
               <Button onClick={doCheck} disabled={check.status === "checking"}>
                 {check.status === "checking" ? "Проверка…" : "Проверить ответ"}
+              </Button>
+            )}
+            {onSkip && wrongAttempts >= 3 && check.status !== "correct" && (
+              <Button variant="outline" onClick={onSkip}>
+                <SkipForward className="h-4 w-4 mr-1" aria-hidden /> Пропустить задачу
               </Button>
             )}
             <CollapsibleTrigger asChild>

@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import {
   ClipboardList,
   Database,
+  Dumbbell,
   FileText,
   FolderTree,
   Home,
@@ -19,11 +20,14 @@ import {
 import { useAuth, displayName } from "@/lib/auth";
 import ThemeToggle from "@/components/ThemeToggle";
 
+// Общие ссылки (ученик и администратор): «Главная» осталась только у администратора
 const NAV_ITEMS = [
-  { to: "/", label: "Главная", icon: Home, end: true },
   { to: "/tasks", label: "База заданий", icon: Database, end: false },
+  { to: "/trainer", label: "Тренажёр", icon: Dumbbell, end: false },
   { to: "/variants", label: "Варианты", icon: ClipboardList, end: false },
 ] as const;
+
+const ADMIN_HOME_ITEM = { to: "/", label: "Главная", icon: Home, end: true } as const;
 
 const ADMIN_ITEMS = [
   { to: "/admin/dashboard", label: "Дашборд", icon: LayoutDashboard },
@@ -83,6 +87,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </Link>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Основная навигация">
+        {admin && <SidebarLink {...ADMIN_HOME_ITEM} onNavigate={onNavigate} />}
         {NAV_ITEMS.map((item) => (
           <SidebarLink key={item.to} {...item} onNavigate={onNavigate} />
         ))}

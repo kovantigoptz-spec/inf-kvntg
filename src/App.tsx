@@ -12,6 +12,7 @@ import VerifyEmail from './pages/VerifyEmail'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import Dashboard from './pages/Dashboard'
+import Trainer from './pages/Trainer'
 import { RequireStudent } from './components/RequireStudent'
 import { RequireUser } from './components/RequireUser'
 import AdminTopics from './pages/admin/AdminTopics'
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/dashboard" element={<RequireStudent><Dashboard /></RequireStudent>} />
+        <Route path="/trainer" element={<RequireStudent><Trainer /></RequireStudent>} />
         <Route path="/admin/dashboard" element={<RequireAdmin><AdminDashboard /></RequireAdmin>} />
         <Route path="/admin/topics" element={<RequireAdmin><AdminTopics /></RequireAdmin>} />
         <Route path="/admin/variants" element={<RequireAdmin><AdminVariants /></RequireAdmin>} />
