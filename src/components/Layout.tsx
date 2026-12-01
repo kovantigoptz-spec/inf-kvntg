@@ -163,6 +163,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
+  // Экраны авторизации (/login, /register, /forgot-password) выглядят как
+  // стартовая страница (тот же AuthScreen) — шапку прячем на всех, иначе
+  // гость, попавший на /login, видит «вернувшуюся» шапку стартовой.
+  const AUTH_PATHS = ["/", "/login", "/register", "/forgot-password"];
+  const authPage = !user && AUTH_PATHS.includes(location.pathname);
   // Стартовая страница — полноэкранный экран авторизации без шапки;
   // на десктопе страница целиком помещается в окно без прокрутки.
   const startScreen = !user && location.pathname === "/";
@@ -173,7 +178,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         startScreen ? "lg:h-screen lg:overflow-hidden" : ""
       }`}
     >
-      {!loading && (user ? <Sidebar /> : !startScreen ? <GuestHeader /> : null)}
+      {!loading && (user ? <Sidebar /> : !authPage ? <GuestHeader /> : null)}
       <main
         className={`flex-1 anim-in-1 ${
           user ? "pt-20 lg:pl-60 lg:pt-0" : ""
