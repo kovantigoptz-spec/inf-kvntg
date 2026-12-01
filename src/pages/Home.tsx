@@ -1,5 +1,6 @@
 import Login from "./Login";
 import ThemeToggle from "@/components/ThemeToggle";
+import Snowfall from "@/components/Snowfall";
 
 // Стартовая страница — экран авторизации: слева логотип и описание проекта,
 // справа — окно входа (переиспользуем страницу /login целиком).
@@ -8,10 +9,11 @@ import ThemeToggle from "@/components/ThemeToggle";
 export default function Home() {
   return (
     <>
-      <div className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
+      <div data-snow-surface="theme-toggle" className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
         <ThemeToggle />
       </div>
       <Login />
+      <Snowfall />
     </>
   );
 }

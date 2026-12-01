@@ -27,7 +27,10 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
   return (
     <div className="flex h-full w-full flex-col px-4 py-4 sm:py-6 anim-in">
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 items-center">
-        <div className="grid w-full overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2">
+        <div
+          data-snow-surface="auth-panel"
+          className="relative z-10 grid w-full overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2"
+        >
         {/* Левая панель — логотип и описание проекта */}
         <div className="relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-14">
           <div aria-hidden className="pointer-events-none absolute -top-20 -left-16 h-64 w-64 rounded-full bg-white/15 blur-3xl anim-float" />
