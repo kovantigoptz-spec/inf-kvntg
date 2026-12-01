@@ -593,16 +593,3 @@ body.drawer-open .page-shift {
 .tok-b { color: #79c0ff; }   /* встроенные имена */
 
 /* ===== Зимний снег на стартовой странице ===== */
-/* Сугроб нарастает ~100 с после появления и дальше остаётся */
-@keyframes snowdrift-grow {
-  from { transform: scaleY(0); }
-  to { transform: scaleY(1); }
-}
-.snowdrift {
-  transform-origin: 50% 100%;
-  animation: snowdrift-grow 100s linear forwards;
-  filter: drop-shadow(0 2px 2px rgb(120 150 220 / 0.18));
-}
-.dark .snowdrift {
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45));
-}

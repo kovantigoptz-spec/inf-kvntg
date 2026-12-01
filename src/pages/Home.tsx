@@ -9,7 +9,7 @@ import Snowfall from "@/components/Snowfall";
 export default function Home() {
   return (
     <>
-      <div data-snow-surface="theme-toggle" className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
+      <div className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
         <ThemeToggle />
       </div>
       <Login />

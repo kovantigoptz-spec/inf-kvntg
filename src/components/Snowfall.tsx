@@ -1,15 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-
-type SnowSurface = {
-  key: string;
-  left: number;
-  top: number;
-  width: number;
-  maxH: number;
-  zIndex: number;
-  /** Задержка нарастания сугроба, с (сугроб на кнопке растёт чуть позже) */
-  delay: number;
-};
+import { useEffect, useRef, useState } from "react";
 
 type Flake = {
   x: number;
@@ -25,10 +14,8 @@ type Flake = {
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 /**
- * Зимний снег на стартовой странице: мелкие снежинки падают по фону
- * (canvas ПОД окном авторизации — окно их перекрывает) и со временем
- * на верхних гранях элементов с [data-snow-surface] нарастают сугробы
- * (слой НАД элементами, pointer-events отключён).
+ * Зимний снег на стартовой странице: мелкие снежинки падают по фону.
+ * Canvas рисуется ПОД окном авторизации — окно его перекрывает.
  */
 export default function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -37,9 +24,7 @@ export default function Snowfall() {
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
-  const [surfaces, setSurfaces] = useState<SnowSurface[]>([]);
 
-  // --- падающие снежинки ---
   useEffect(() => {
     if (reduced) return;
     const canvas = canvasRef.current;
@@ -110,118 +95,12 @@ export default function Snowfall() {
     };
   }, [reduced]);
 
-  // --- сугробы на верхних гранях элементов с [data-snow-surface] ---
-  useEffect(() => {
-    if (reduced) return;
-    let raf = 0;
-    const measure = () => {
-      raf = 0;
-      const els = Array.from(document.querySelectorAll<HTMLElement>("[data-snow-surface]"));
-      setSurfaces(
-        els.map((el, i) => {
-          const r = el.getBoundingClientRect();
-          const kind = el.dataset.snowSurface ?? "";
-          const isToggle = kind === "theme-toggle";
-          return {
-            key: kind || `surface-${i}`,
-            left: r.left - (isToggle ? 5 : 2),
-            top: r.top + window.scrollY,
-            width: Math.max(8, Math.round(r.width + (isToggle ? 10 : 4))),
-            maxH: isToggle ? 13 : Math.max(16, Math.min(30, r.width * 0.035)),
-            zIndex: isToggle ? 60 : 30,
-            delay: isToggle ? 8 : 0,
-          };
-        })
-      );
-    };
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(measure);
-    };
-    // Панель появляется после загрузки сессии и входной анимации —
-    // замеряем несколько раз и дальше следим за DOM/скроллом/ресайзом.
-    const timers = [
-      window.setTimeout(measure, 300),
-      window.setTimeout(measure, 1000),
-      window.setTimeout(measure, 2200),
-    ];
-    const iv = window.setInterval(schedule, 1200);
-    window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, { passive: true });
-    const mo = new MutationObserver(schedule);
-    mo.observe(document.body, { childList: true, subtree: true });
-    measure();
-    return () => {
-      timers.forEach((t) => window.clearTimeout(t));
-      window.clearInterval(iv);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("scroll", schedule);
-      mo.disconnect();
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [reduced]);
-
   if (reduced) return null;
 
   return (
-    <>
-      {/* Снежинки — под контентом. ВАЖНО: отрицательный z-index: входная
-          анимация обёртки страницы создаёт stacking context (z=0), и любой
-          z-index ≥ 1 у canvas поставил бы снег ПОВЕРХ окна авторизации. */}
-      <canvas ref={canvasRef} aria-hidden className="pointer-events-none fixed inset-0 -z-10" />
-      {/* Сугробы — над элементами */}
-      {surfaces.map((s) => (
-        <SnowDrift key={s.key} surface={s} />
-      ))}
-    </>
-  );
-}
-
-/** Сугроб на верхней грани элемента: растёт ~100 с, затем остаётся. */
-function SnowDrift({ surface }: { surface: SnowSurface }) {
-  const { width, maxH } = surface;
-
-  // «Бугорки» кромки — стабильны при изменении высоты сугроба
-  const bumps = useMemo(() => {
-    const list: { cx: number; r: number }[] = [];
-    let x = width * 0.05;
-    while (x < width * 0.9) {
-      const r = rand(5, Math.min(16, width * 0.08));
-      list.push({ cx: x + r, r });
-      x += r * rand(1.4, 2.4);
-    }
-    return list;
-  }, [width]);
-
-  return (
-    <div
-      aria-hidden
-      className="snowdrift pointer-events-none absolute"
-      style={{
-        left: surface.left,
-        // нижний край чуть заходит на элемент — сугроб лежит НА грани
-        top: surface.top - maxH + 4,
-        width,
-        height: maxH,
-        zIndex: surface.zIndex,
-        animationDelay: `${surface.delay}s`,
-      }}
-    >
-      {bumps.map((b, i) => (
-        <div
-          key={i}
-          className="absolute rounded-full bg-gradient-to-b from-white via-white to-[#e2ecff]"
-          style={{
-            left: b.cx - b.r,
-            bottom: maxH * 0.3 - b.r * 0.55,
-            width: b.r * 2,
-            height: b.r * 2,
-          }}
-        />
-      ))}
-      <div
-        className="absolute right-0 bottom-0 left-0 bg-gradient-to-b from-white via-white to-[#dfe9ff]"
-        style={{ height: maxH * 0.7 }}
-      />
-    </div>
+    // Снежинки — под контентом. ВАЖНО: отрицательный z-index: входная
+    // анимация обёртки страницы создаёт stacking context (z=0), и любой
+    // z-index ≥ 1 у canvas поставил бы снег ПОВЕРХ окна авторизации.
+    <canvas ref={canvasRef} aria-hidden className="pointer-events-none fixed inset-0 -z-10" />
   );
 }
