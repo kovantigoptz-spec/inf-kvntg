@@ -167,29 +167,29 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // стартовая страница (тот же AuthScreen) — шапку прячем на всех, иначе
   // гость, попавший на /login, видит «вернувшуюся» шапку стартовой.
   const AUTH_PATHS = ["/", "/login", "/register", "/forgot-password"];
-  const authPage = !user && AUTH_PATHS.includes(location.pathname);
-  // Стартовая страница — полноэкранный экран авторизации без шапки;
-  // на десктопе страница целиком помещается в окно без прокрутки.
-  const startScreen = !user && location.pathname === "/";
+  // Все экраны авторизации — одинаковый полноэкранный каркас: без шапки,
+  // на десктопе без прокрутки, полный подвал только на мобильном.
+  const authScreen = !user && AUTH_PATHS.includes(location.pathname);
 
   return (
     <div
       className={`page-shift flex flex-col min-h-screen ${
-        startScreen ? "lg:h-screen lg:overflow-hidden" : ""
+        authScreen ? "lg:h-screen lg:overflow-hidden" : ""
       }`}
     >
-      {!loading && (user ? <Sidebar /> : !authPage ? <GuestHeader /> : null)}
+      {!loading && (user ? <Sidebar /> : !authScreen ? <GuestHeader /> : null)}
       <main
         className={`flex-1 anim-in-1 ${
           user ? "pt-20 lg:pl-60 lg:pt-0" : ""
-        } ${startScreen ? "flex min-h-0 flex-col" : ""}`}
+        } ${authScreen ? "flex min-h-0 flex-col" : ""}`}
       >
         {children}
       </main>
       {/* Подвал: у авторизованных — как на стартовой странице (на десктопе
           компактная строка ссылок, сдвинутая вправо боковой панелью; на
-          мобильном полный подвал). Гостям на стартовой полный подвал
-          показывается только на мобильном. */}
+          мобильном полный подвал). Гостям полный подвал показывается только
+          на мобильном — на экранах авторизации везде компактная строка
+          ссылок из AuthScreen. */}
       {user ? (
         <>
           <div className="hidden lg:pl-60 lg:block">
@@ -200,7 +200,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </>
       ) : (
-        <div className={startScreen ? "lg:hidden" : ""}>
+        <div className={authScreen ? "lg:hidden" : ""}>
           <FullFooter />
         </div>
       )}

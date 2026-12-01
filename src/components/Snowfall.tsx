@@ -125,30 +125,84 @@ export default function Snowfall() {
   useEffect(() => {
     if (reduced) return;
     let raf = 0;
+    let retryTimer = 0;
+    // Замер во время входной анимации даёт «плывущие» координаты — если
+    // поставить сугроб по такому замеру, он потом «прыгает» на место.
+    // Принимаем только стабильный прямоугольник (два совпадающих замера
+    // подряд), нестабильный — перепроверяем; прежний сугроб при ресайзе
+    // сохраняем на старых координатах, чтобы не мигал.
+    const lastRect = new Map<Element, { l: number; t: number; w: number; h: number }>();
+    let lastSurfaces: SnowSurface[] = [];
+
+    const surfaceFor = (
+      el: HTMLElement,
+      i: number,
+      r: { l: number; t: number; w: number; h: number }
+    ): SnowSurface => {
+      const kind = el.dataset.snowSurface ?? "";
+      const isToggle = kind === "theme-toggle";
+      const cs = getComputedStyle(el);
+      const parsedR = parseFloat(cs.borderTopLeftRadius) || 0;
+      return {
+        key: kind || `surface-${i}`,
+        left: r.l - 2,
+        top: r.t,
+        width: Math.max(8, Math.round(r.w + 4)),
+        maxH: isToggle ? 11 : Math.max(16, Math.min(30, r.w * 0.035)),
+        // у круглой кнопки сугроб — купол над всей шириной
+        radius: isToggle ? Math.round(r.w / 2) + 3 : Math.min(parsedR, 44),
+        zIndex: isToggle ? 60 : 30,
+        delay: isToggle ? 8 : 0,
+        growTime: isToggle ? 42 : 72,
+      };
+    };
+
     const measure = () => {
       raf = 0;
       const els = Array.from(document.querySelectorAll<HTMLElement>("[data-snow-surface]"));
-      setSurfaces(
-        els.map((el, i) => {
-          const r = el.getBoundingClientRect();
-          const kind = el.dataset.snowSurface ?? "";
-          const isToggle = kind === "theme-toggle";
-          const cs = getComputedStyle(el);
-          const parsedR = parseFloat(cs.borderTopLeftRadius) || 0;
-          return {
-            key: kind || `surface-${i}`,
-            left: r.left - 2,
-            top: r.top + window.scrollY,
-            width: Math.max(8, Math.round(r.width + 4)),
-            maxH: isToggle ? 11 : Math.max(16, Math.min(30, r.width * 0.035)),
-            // у круглой кнопки сугроб — купол над всей шириной
-            radius: isToggle ? Math.round(r.width / 2) + 3 : Math.min(parsedR, 44),
-            zIndex: isToggle ? 60 : 30,
-            delay: isToggle ? 8 : 0,
-            growTime: isToggle ? 42 : 72,
-          };
-        })
-      );
+      const byKey = new Map(lastSurfaces.map((s) => [s.key, s]));
+      const rects = new Map<Element, { l: number; t: number; w: number; h: number }>();
+      const next: SnowSurface[] = [];
+      let unstable = false;
+      els.forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        const cur = { l: r.left, t: r.top + window.scrollY, w: r.width, h: r.height };
+        rects.set(el, cur);
+        const prev = lastRect.get(el);
+        const moved =
+          !prev ||
+          Math.abs(prev.l - cur.l) > 1 ||
+          Math.abs(prev.t - cur.t) > 1 ||
+          Math.abs(prev.w - cur.w) > 1 ||
+          Math.abs(prev.h - cur.h) > 1;
+        if (moved) {
+          unstable = true;
+          const kept = byKey.get(el.dataset.snowSurface ?? "") ?? byKey.get(`surface-${i}`);
+          if (kept) next.push(kept); // оставляем прежний сугроб на прежнем месте
+          return;
+        }
+        next.push(surfaceFor(el, i, cur));
+      });
+      lastRect.clear();
+      rects.forEach((v, k) => lastRect.set(k, v));
+      const changed =
+        next.length !== lastSurfaces.length ||
+        next.some(
+          (s, i) =>
+            s.left !== lastSurfaces[i]?.left ||
+            s.top !== lastSurfaces[i]?.top ||
+            s.width !== lastSurfaces[i]?.width
+        );
+      if (changed) {
+        lastSurfaces = next;
+        setSurfaces(next);
+      }
+      if (unstable && !retryTimer) {
+        retryTimer = window.setTimeout(() => {
+          retryTimer = 0;
+          schedule();
+        }, 250);
+      }
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -169,6 +223,7 @@ export default function Snowfall() {
     return () => {
       timers.forEach((t) => window.clearTimeout(t));
       window.clearInterval(iv);
+      window.clearTimeout(retryTimer);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule);
       mo.disconnect();
