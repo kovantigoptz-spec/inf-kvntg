@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
+  BarChart3,
   ClipboardList,
   Database,
   Dumbbell,
@@ -102,6 +103,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="shrink-0 space-y-1 border-t border-border/70 p-3">
+        {student && (
+          <SidebarLink to="/stats" label="Статистика" icon={BarChart3} onNavigate={onNavigate} />
+        )}
         {student && (
           <SidebarLink to="/dashboard" label="Личный кабинет" icon={User} onNavigate={onNavigate} />
         )}
