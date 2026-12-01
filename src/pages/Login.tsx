@@ -156,6 +156,9 @@ export default function Login() {
                 )}
               </div>
             )}
+            {/* Пока конфигурация OAuth не загрузилась — резервируем высоту
+                блока, чтобы карточка не меняла размер (сугроб не «ездил») */}
+            {!oauthConfig && <div className="min-h-[148px] pt-1" aria-hidden />}
             {oauthConfig && (oauthConfig.vk || oauthConfig.yandex) && (
               <div className="space-y-2 pt-1">
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">

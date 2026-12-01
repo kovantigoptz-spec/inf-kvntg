@@ -41,8 +41,10 @@ const smooth = (p: number) => p * p * (3 - 2 * p);
  * повторяют скруглённые кромки, а при переполнении часть снега сползает
  * вниз по поверхности.
  */
-export default function Snowfall() {
+export default function Snowfall({ onReady }: { onReady?: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   const [reduced] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -123,7 +125,12 @@ export default function Snowfall() {
 
   // --- сугробы на верхних гранях элементов с [data-snow-surface] ---
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) {
+      // Сугробов не будет — экран авторизации можно показывать сразу
+      onReadyRef.current?.();
+      return;
+    }
+    let readySent = false;
     let raf = 0;
     let retryTimer = 0;
     // Замер во время входной анимации даёт «плывущие» координаты — если
@@ -196,6 +203,11 @@ export default function Snowfall() {
       if (changed) {
         lastSurfaces = next;
         setSurfaces(next);
+      }
+      // Первый стабильный замер — вёрстка «устоялась», экран можно показывать
+      if (!readySent && !unstable && els.length > 0) {
+        readySent = true;
+        onReadyRef.current?.();
       }
       if (unstable && !retryTimer) {
         retryTimer = window.setTimeout(() => {
@@ -292,7 +304,17 @@ function SnowDrift({ surface }: { surface: SnowSurface }) {
 
     let raf = 0;
     let last = performance.now();
-    const st = { mass: 0, disp: 0, cap: rand(0.85, 1.05), cool: surface.delay, warm: surface.delay };
+    // Сугроб показываем сразу полноразмерным: стартовая масса ~75–90% —
+    // тонкая полоска на кромке, которая минутами «нарастает», выглядит
+    // как сбитая позиция. Дальше он лишь чуть уплотняется и по циклу сходит.
+    const m0 = rand(0.75, 0.9);
+    const st = {
+      mass: m0,
+      disp: surface.maxH * m0,
+      cap: rand(0.85, 1.05),
+      cool: surface.delay,
+      warm: surface.delay,
+    };
 
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);

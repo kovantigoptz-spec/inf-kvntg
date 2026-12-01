@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Navigate, Link } from "react-router";
 import { useAuth } from "@/lib/auth";
 import { CheckCircle2 } from "lucide-react";
@@ -16,6 +17,15 @@ export function roleHome(role: "admin" | "student"): string {
  */
 export default function AuthScreen({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  // Экран показываем ТОЛЬКО после того, как вёрстка «устоялась» (Snowfall
+  // сообщает о первом стабильном замере) — тогда сугробы встают на место
+  // сразу и больше ничего никуда не «доезжает» на глазах. Фолбэк — 2,5 с.
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(true), 2500);
+    return () => window.clearTimeout(t);
+  }, []);
 
   if (loading) {
     return (
@@ -27,12 +37,16 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <div className="flex h-full w-full flex-col px-4 py-4 sm:py-6 anim-in">
+    <div
+      className={`flex h-full w-full flex-col px-4 py-4 sm:py-6 transition-opacity duration-700 ${
+        settled ? "opacity-100" : "invisible opacity-0"
+      }`}
+    >
       {/* Кнопка смены темы — на всех экранах авторизации (шапки у них нет) */}
       <div data-snow-surface="theme-toggle" className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
         <ThemeToggle />
       </div>
-      <Snowfall />
+      <Snowfall onReady={() => setSettled(true)} />
       {/* m-auto у карточки: центрирует её при наличии места, а на низком
           экране даёт скроллиться сверху, не обрезая форму */}
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 overflow-y-auto">

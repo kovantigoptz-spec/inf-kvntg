@@ -56,7 +56,9 @@ export function CaptchaWidget({ onToken }: Props) {
   }, []);
 
   if (!SITE_KEY) return null;
-  return <div ref={ref} className="min-h-[100px]" />;
+  // Высота зарезервирована заранее: скрипт SmartCaptcha подгружается
+  // асинхронно, и без min-h карточка «подрастала» бы после отрисовки виджета
+  return <div ref={ref} className="min-h-[132px]" />;
 }
 
 // Нужен ли токен для отправки формы (виджет сконфигурирован)
