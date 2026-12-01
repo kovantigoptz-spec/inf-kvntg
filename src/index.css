@@ -591,21 +591,3 @@ body.drawer-open .page-shift {
 .tok-d { color: #d2a8ff; }   /* декораторы */
 .tok-f { color: #d2a8ff; }   /* имена функций */
 .tok-b { color: #79c0ff; }   /* встроенные имена */
-
-/* ===== Зимний снег на стартовой странице ===== */
-/* Ком снега, сползающий с сугроба при переполнении */
-@keyframes snowslide-fall {
-  0% {
-    transform: translateY(0) scale(1, 0.5);
-    opacity: 0.95;
-  }
-  100% {
-    transform: translateY(var(--fall, 90px)) scale(1.15, 1.8);
-    opacity: 0;
-  }
-}
-.snowslide {
-  background: linear-gradient(to bottom, #ffffff, #e3edff);
-  border-radius: 46% 54% 55% 45% / 65% 70% 40% 45%;
-  animation: snowslide-fall 1.7s cubic-bezier(0.55, 0, 0.85, 0.45) forwards;
-}

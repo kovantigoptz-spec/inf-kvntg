@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Navigate, Link } from "react-router";
 import { useAuth } from "@/lib/auth";
 import { CheckCircle2 } from "lucide-react";
@@ -17,15 +16,6 @@ export function roleHome(role: "admin" | "student"): string {
  */
 export default function AuthScreen({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  // Экран показываем ТОЛЬКО после того, как вёрстка «устоялась» (Snowfall
-  // сообщает о первом стабильном замере) — тогда сугробы встают на место
-  // сразу и больше ничего никуда не «доезжает» на глазах. Фолбэк — 2,5 с.
-  const [settled, setSettled] = useState(false);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setSettled(true), 2500);
-    return () => window.clearTimeout(t);
-  }, []);
 
   if (loading) {
     return (
@@ -37,22 +27,16 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <div
-      className={`flex h-full w-full flex-col px-4 py-4 sm:py-6 transition-opacity duration-700 ${
-        settled ? "opacity-100" : "invisible opacity-0"
-      }`}
-    >
+    <div className="flex h-full w-full flex-col px-4 py-4 anim-in sm:py-6">
       {/* Кнопка смены темы — на всех экранах авторизации (шапки у них нет) */}
-      <div data-snow-surface="theme-toggle" className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
+      <div className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
         <ThemeToggle />
       </div>
-      <Snowfall onReady={() => setSettled(true)} />
+      <Snowfall />
       {/* m-auto у карточки: центрирует её при наличии места, а на низком
           экране даёт скроллиться сверху, не обрезая форму */}
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 overflow-y-auto">
-        <div
-          data-snow-surface="auth-panel"
-          className="relative z-10 m-auto grid w-full overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2"
+        <div className="relative z-10 m-auto grid w-full overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2"
         >
         {/* Левая панель — логотип и описание проекта */}
         <div className="relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-14">
