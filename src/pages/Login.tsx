@@ -99,15 +99,15 @@ export default function Login() {
 
   return (
     <AuthScreen>
-      <Card>
-        <CardHeader>
+      <Card className="auth-card">
+        <CardHeader className="auth-hd">
           <CardTitle>Вход</CardTitle>
-          <CardDescription>
+          <CardDescription className="auth-card-desc">
             Войдите, чтобы открыть личный кабинет.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={submit} className="space-y-4">
+        <CardContent className="auth-cc">
+          <form onSubmit={submit} className="space-y-3.5">
             <div className="space-y-1.5">
               <Label htmlFor="username">Email или имя пользователя</Label>
               <Input
@@ -160,7 +160,7 @@ export default function Login() {
                 блока, чтобы карточка не меняла размер (сугроб не «ездил») */}
             {!oauthConfig && <div className="min-h-[148px] pt-1" aria-hidden />}
             {oauthConfig && (oauthConfig.vk || oauthConfig.yandex) && (
-              <div className="space-y-2 pt-1">
+              <div className="oauth-buttons space-y-2 pt-1">
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="h-px flex-1 bg-border" aria-hidden />
                   или
@@ -188,7 +188,7 @@ export default function Login() {
                     Войти через Яндекс
                   </a>
                 )}
-                <p className="text-center text-xs text-muted-foreground">
+                <p className="oauth-note text-center text-xs text-muted-foreground">
                   При первом входе аккаунт ученика будет создан автоматически.
                 </p>
               </div>

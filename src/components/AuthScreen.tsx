@@ -27,7 +27,7 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <div className="flex h-full w-full flex-col px-4 py-4 anim-in sm:py-6">
+    <div className="auth-outer flex h-full w-full flex-col px-4 py-4 anim-in sm:py-6">
       {/* Кнопка смены темы — на всех экранах авторизации (шапки у них нет) */}
       <div className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
         <ThemeToggle />
@@ -39,7 +39,7 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
         <div className="relative z-10 m-auto grid w-full overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2"
         >
         {/* Левая панель — логотип и описание проекта */}
-        <div className="relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-14">
+        <div className="auth-left relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-14">
           <div aria-hidden className="pointer-events-none absolute -top-20 -left-16 h-64 w-64 rounded-full bg-white/15 blur-3xl anim-float" />
           <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-12 h-72 w-72 rounded-full bg-teal-300/25 blur-3xl anim-float-2" />
           <div aria-hidden className="pointer-events-none absolute top-1/3 right-1/4 h-48 w-48 rounded-full bg-blue-300/20 blur-3xl anim-glow" />
@@ -47,7 +47,7 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
           <img
             src="/logo.png"
             alt="Логотип inf_kvntg"
-            className="relative size-28 rounded-full shadow-2xl ring-4 ring-white/40 sm:size-36 lg:size-40"
+            className="auth-logo relative size-28 rounded-full shadow-2xl ring-4 ring-white/40 sm:size-36 lg:size-40"
           />
           <div className="relative">
             <p className="text-3xl font-bold tracking-tight">inf_kvntg</p>
@@ -55,7 +55,7 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
               Тренажёр для подготовки к ОГЭ по информатике
             </p>
           </div>
-          <ul className="relative space-y-2.5 text-sm text-white/85">
+          <ul className="auth-features relative space-y-2.5 text-sm text-white/85">
             <li className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden />
               База заданий по всем темам экзамена
@@ -72,13 +72,13 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
         </div>
 
         {/* Правая панель — окно с формой */}
-        <div className="glass flex items-center justify-center px-4 py-8 sm:px-8 sm:py-10 lg:py-12">
+        <div className="auth-right glass flex items-center justify-center px-4 py-8 sm:px-8 sm:py-10 lg:py-12">
           <div className="w-full max-w-sm">{children}</div>
         </div>
         </div>
       </div>
       {/* Юридические ссылки — вместо подвала, который на десктопе скрыт */}
-      <div className="mx-auto mt-3 flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 pb-1 text-center text-xs text-muted-foreground">
+      <div className="auth-legal mx-auto mt-3 flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 pb-1 text-center text-xs text-muted-foreground">
         <Link to="/agreement" className="underline-offset-2 transition-colors hover:text-foreground hover:underline">
           Пользовательское соглашение
         </Link>

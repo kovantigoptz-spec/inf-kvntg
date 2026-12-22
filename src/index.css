@@ -591,3 +591,26 @@ body.drawer-open .page-shift {
 .tok-d { color: #d2a8ff; }   /* декораторы */
 .tok-f { color: #d2a8ff; }   /* имена функций */
 .tok-b { color: #79c0ff; }   /* встроенные имена */
+
+/* Экран авторизации на низких дисплеях ноутбуков: без прокрутки.
+   Правила вне слоев — перебивают утилиты Tailwind при выполнении условий. */
+@media (min-width: 768px) and (max-height: 780px) {
+  .auth-outer { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
+  .auth-left { gap: 0.6rem !important; padding-top: 1rem !important; padding-bottom: 1rem !important; }
+  .auth-logo { width: 88px !important; height: 88px !important; }
+  .auth-features { display: none !important; }
+  .auth-right { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
+  .auth-legal { margin-top: 0.25rem !important; }
+  /* Форма входа: ужимаем карточку, убирая второстепенное */
+  .auth-card { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; gap: 0.5rem !important; }
+  .auth-hd { padding-top: 0.75rem !important; padding-bottom: 0.25rem !important; }
+  .auth-cc { padding-top: 0.75rem !important; padding-bottom: 0.75rem !important; }
+  .auth-card-desc { display: none !important; }
+  .auth-right form > * + * { margin-top: 0.625rem !important; }
+  .oauth-note { display: none !important; }
+  /* Кнопки OAuth в одну строку вместо двух */
+  .oauth-buttons { display: grid !important; grid-template-columns: 1fr 1fr; gap: 0.5rem !important; }
+  .oauth-buttons > * { margin: 0 !important; }
+  .oauth-buttons > :first-child { grid-column: 1 / -1; align-self: center; height: 16px; }
+  .oauth-buttons a { height: 2.25rem !important; font-size: 0.75rem !important; }
+}

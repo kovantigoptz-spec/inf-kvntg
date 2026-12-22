@@ -174,7 +174,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div
       className={`page-shift flex flex-col min-h-screen ${
-        authScreen ? "lg:h-screen lg:overflow-hidden" : ""
+        authScreen ? "md:h-screen md:overflow-hidden" : ""
       }`}
     >
       {!loading && (user ? <Sidebar /> : !authScreen ? <GuestHeader /> : null)}
