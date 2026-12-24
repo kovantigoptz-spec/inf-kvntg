@@ -36,7 +36,7 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
       {/* m-auto у карточки: центрирует её при наличии места, а на низком
           экране даёт скроллиться сверху, не обрезая форму */}
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 overflow-y-auto">
-        <div className="relative z-10 m-auto grid w-full overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(15_35_95/0.35)] lg:grid-cols-2"
+        <div className="relative z-10 m-auto grid w-full overflow-hidden rounded-[2.5rem] lg:grid-cols-2"
         >
         {/* Левая панель — логотип и описание проекта */}
         <div className="auth-left relative flex flex-col items-center justify-center gap-5 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 px-6 py-10 text-center text-white sm:gap-6 sm:py-12 lg:px-12 lg:py-14">
