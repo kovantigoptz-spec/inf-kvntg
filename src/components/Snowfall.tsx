@@ -14,9 +14,10 @@ type Flake = {
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 /**
- * Зимний снег на экранах авторизации: мелкие снежинки падают по фону.
- * Canvas ПОД окном авторизации (отрицательный z-index) — окно их перекрывает.
- * Сугробы убраны по решению пользователя (02.12): оставлены только снежинки.
+ * Зимний снег по всему сайту: мелкие снежинки падают по фону.
+ * Canvas ПОД контентом (отрицательный z-index) — карточки и текст его перекрывают,
+ * снежинки видны в просветах фона. Сугробы убраны по решению пользователя (02.12).
+ * В светлой теме снежинки тёмно-голубые, чтобы не сливаться с фоном (24.12).
  */
 export default function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -79,11 +80,14 @@ export default function Snowfall() {
         if (f.y > h + 6) Object.assign(f, spawn(false));
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 255, 255, ${f.a})`;
-        ctx.fill();
-        // На светлом фоне чисто-белые снежинки не видны — тонкая голубая обводка
-        if (!dark) {
-          ctx.strokeStyle = "rgba(130, 160, 220, 0.5)";
+        // Светлая тема: фон почти белый — снежинки тёмно-голубые, чтобы быть видимыми
+        if (dark) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${f.a})`;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = `rgba(96, 126, 205, ${Math.min(1, f.a + 0.15)})`;
+          ctx.fill();
+          ctx.strokeStyle = "rgba(70, 100, 180, 0.35)";
           ctx.lineWidth = 0.6;
           ctx.stroke();
         }

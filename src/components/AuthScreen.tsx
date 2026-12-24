@@ -2,7 +2,6 @@ import { Navigate, Link } from "react-router";
 import { useAuth } from "@/lib/auth";
 import { CheckCircle2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
-import Snowfall from "@/components/Snowfall";
 
 // Куда отправлять авторизованного пользователя с экранов входа/регистрации
 export function roleHome(role: "admin" | "student"): string {
@@ -32,7 +31,6 @@ export default function AuthScreen({ children }: { children: React.ReactNode }) 
       <div className="fixed top-4 right-4 z-50 sm:top-6 sm:right-6">
         <ThemeToggle />
       </div>
-      <Snowfall />
       {/* m-auto у карточки: центрирует её при наличии места, а на низком
           экране даёт скроллиться сверху, не обрезая форму */}
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 overflow-y-auto">

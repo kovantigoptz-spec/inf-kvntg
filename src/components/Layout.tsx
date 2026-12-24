@@ -6,6 +6,7 @@ import { Menu, X, User } from "lucide-react";
 import AgreementBanner from "@/components/AgreementBanner";
 import ThemeToggle from "@/components/ThemeToggle";
 import Sidebar from "@/components/Sidebar";
+import Snowfall from "@/components/Snowfall";
 
 const NAV_ITEMS = [
   { to: "/", label: "Главная", end: true },
@@ -178,6 +179,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       }`}
     >
       {!loading && (user ? <Sidebar /> : !authScreen ? <GuestHeader /> : null)}
+      {/* Снег — на всех страницах и для всех пользователей (под контентом) */}
+      <Snowfall />
       <main
         className={`flex-1 anim-in-1 ${
           user ? "pt-20 lg:pl-60 lg:pt-0" : ""
