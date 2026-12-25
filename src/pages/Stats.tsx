@@ -144,13 +144,13 @@ export default function Stats() {
 
           <h2 className="mt-10 text-2xl font-bold">Статистика по темам</h2>
           {data.topics.length === 0 ? (
-            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground">
+            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground snow-cap">
               Пока нет решённых заданий. Выберите тему в{" "}
               <Link to="/tasks" className="text-primary underline underline-offset-2">базе заданий</Link>{" "}
               или потренируйтесь в <Link to="/trainer" className="text-primary underline underline-offset-2">тренажёре</Link>!
             </div>
           ) : (
-            <div className="mt-4 overflow-hidden rounded-3xl border bg-card">
+            <div className="mt-4 overflow-hidden rounded-3xl border bg-card snow-cap">
               <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -183,12 +183,12 @@ export default function Stats() {
 
           <h2 className="mt-10 text-2xl font-bold">Решённые варианты</h2>
           {data.variants.length === 0 ? (
-            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground">
+            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground snow-cap">
               Варианты ещё не проходились.{" "}
               <Link to="/variants" className="text-primary underline underline-offset-2">Перейти к вариантам</Link>
             </div>
           ) : (
-            <div className="mt-4 overflow-hidden rounded-3xl border bg-card">
+            <div className="mt-4 overflow-hidden rounded-3xl border bg-card snow-cap">
               <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -238,7 +238,7 @@ export default function Stats() {
 
           <h2 className="mt-10 text-2xl font-bold">Выполненные домашние задания</h2>
           {doneHomeworks.length === 0 ? (
-            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground">
+            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground snow-cap">
               Выполненных домашних заданий пока нет.
             </div>
           ) : (
@@ -246,7 +246,7 @@ export default function Stats() {
               {doneHomeworks.map((h) => {
                 const percent = h.best && h.best.total > 0 ? Math.round((h.best.score / h.best.total) * 100) : 0;
                 return (
-                  <div key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4">
+                  <div key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4 snow-cap">
                     <div className="min-w-0 flex-1 basis-40">
                       <div className="font-medium">{h.name}</div>
                       {h.description && <div className="text-sm text-muted-foreground truncate">{h.description}</div>}
@@ -283,7 +283,7 @@ export default function Stats() {
                 {solvedAssigned.map((v) => {
                   const percent = v.latest && v.latest.total > 0 ? Math.round((v.latest.score / v.latest.total) * 100) : 0;
                   return (
-                    <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4">
+                    <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4 snow-cap">
                       <div className="min-w-0 flex-1 basis-40">
                         <div className="font-medium">{v.name}</div>
                         {v.description && <div className="text-sm text-muted-foreground truncate">{v.description}</div>}

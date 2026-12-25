@@ -101,7 +101,7 @@ export default function TaskBank() {
         Выберите тему и уровень сложности, вводите ответы и проверяйте себя.
       </p>
 
-      <div className="mt-6 grid gap-4 rounded-3xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-6 grid gap-4 rounded-3xl border bg-card snow-cap p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0 space-y-1.5">
           <Label htmlFor="topic">Тема</Label>
           <Select value={topicId} onValueChange={setTopicId}>

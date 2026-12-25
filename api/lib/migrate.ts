@@ -185,6 +185,26 @@ export async function runMigrations() {
       log.info("migrate: создана таблица boards");
     }
 
+    // Текстовые документы учеников: черновики и отправленные на проверку работы
+    // с прикреплённым .docx (content — JSON редактора, file_key — ключ блоба)
+    if (!(await tableExists(db, "student_documents"))) {
+      await db.query(`
+        CREATE TABLE \`student_documents\` (
+          \`id\` bigint unsigned NOT NULL AUTO_INCREMENT,
+          \`student_id\` bigint unsigned NOT NULL,
+          \`title\` varchar(255) NOT NULL,
+          \`content\` mediumtext NOT NULL,
+          \`status\` varchar(20) NOT NULL DEFAULT 'draft',
+          \`file_key\` varchar(500) NULL DEFAULT NULL,
+          \`submitted_at\` timestamp NULL DEFAULT NULL,
+          \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (\`id\`),
+          KEY \`sd_student_idx\` (\`student_id\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      log.info("migrate: создана таблица student_documents");
+    }
+
     // Старые попытки без развёрнутых заданий считаются проверенными
     await db.query(
       `UPDATE homework_attempts SET status = 'graded' WHERE status NOT IN ('graded','submitted')`,

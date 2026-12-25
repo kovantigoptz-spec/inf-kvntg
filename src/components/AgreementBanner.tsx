@@ -31,7 +31,7 @@ export default function AgreementBanner() {
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 px-4 pb-4 anim-in" role="dialog" aria-label="Пользовательское соглашение">
-      <div className="glass-strong mx-auto flex max-w-3xl flex-col gap-3 rounded-3xl p-4 shadow-[0_18px_50px_-12px_rgb(15_35_95/0.4)] sm:flex-row sm:items-center">
+      <div className="glass-strong snow-cap mx-auto flex max-w-3xl flex-col gap-3 rounded-3xl p-4 shadow-[0_18px_50px_-12px_rgb(15_35_95/0.4)] sm:flex-row sm:items-center">
         <div className="flex items-start gap-3 flex-1">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
             <FileText className="h-4 w-4" aria-hidden />

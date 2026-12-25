@@ -8,6 +8,7 @@ import {
   submissionFiles,
   homeworkAttempts,
   variantAttempts,
+  studentDocuments,
 } from "../../db/schema";
 import {
   getAdminById,
@@ -132,19 +133,29 @@ filesRoutes.get("/:key", async (c) => {
       const actor = await resolveActor(c);
       if (!actor) return c.body(null, 404);
       if (actor.kind === "student") {
+        // Файл развёрнутого ответа: владелец — автор попытки
         const [file] = await db
           .select()
           .from(submissionFiles)
           .where(eq(submissionFiles.key, key))
           .limit(1);
-        if (!file) return c.body(null, 404);
-        const attempts = file.scope === "homework" ? homeworkAttempts : variantAttempts;
-        const [attempt] = await db
-          .select({ studentId: attempts.studentId })
-          .from(attempts)
-          .where(eq(attempts.id, file.attemptId))
-          .limit(1);
-        if (!attempt || Number(attempt.studentId) !== actor.id) return c.body(null, 404);
+        if (file) {
+          const attempts = file.scope === "homework" ? homeworkAttempts : variantAttempts;
+          const [attempt] = await db
+            .select({ studentId: attempts.studentId })
+            .from(attempts)
+            .where(eq(attempts.id, file.attemptId))
+            .limit(1);
+          if (!attempt || Number(attempt.studentId) !== actor.id) return c.body(null, 404);
+        } else {
+          // .docx текстового редактора: владелец — автор документа
+          const [doc] = await db
+            .select({ studentId: studentDocuments.studentId })
+            .from(studentDocuments)
+            .where(eq(studentDocuments.fileKey, key))
+            .limit(1);
+          if (!doc || Number(doc.studentId) !== actor.id) return c.body(null, 404);
+        }
       }
 
       // Файлы больше 4 МБ хранятся чанками (лимит TiDB на запись ~6 МБ)

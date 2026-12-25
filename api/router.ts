@@ -7,6 +7,7 @@ import { studentsRouter } from "./routers/students";
 import { homeworksRouter } from "./routers/homeworks";
 import { boardsRouter } from "./routers/boards";
 import { statsRouter } from "./routers/stats";
+import { documentsRouter } from "./routers/documents";
 
 export const appRouter = createRouter({
   ping: publicQuery.query(() => ({ ok: true, ts: Date.now() })),
@@ -18,6 +19,7 @@ export const appRouter = createRouter({
   homeworks: homeworksRouter,
   boards: boardsRouter,
   stats: statsRouter,
+  documents: documentsRouter,
 });
 
 export type AppRouter = typeof appRouter;

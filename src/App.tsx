@@ -29,6 +29,9 @@ import AdminDashboard from './pages/admin/AdminDashboard'
 import HomeworkTake from './pages/HomeworkTake'
 import Agreement from './pages/Agreement'
 import Privacy from './pages/Privacy'
+import Editor from './pages/Editor'
+import DocumentEditor from './pages/DocumentEditor'
+import AdminDocuments from './pages/admin/AdminDocuments'
 function NotFound() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-16">
@@ -65,6 +68,9 @@ export default function App() {
         <Route path="/admin/profile" element={<RequireAdmin><AdminProfile /></RequireAdmin>} />
         <Route path="/admin/board" element={<RequireAdmin><AdminBoard /></RequireAdmin>} />
         <Route path="/homework/:id" element={<RequireStudent><HomeworkTake /></RequireStudent>} />
+        <Route path="/editor" element={<RequireStudent><Editor /></RequireStudent>} />
+        <Route path="/editor/:id" element={<RequireStudent><DocumentEditor /></RequireStudent>} />
+        <Route path="/admin/documents" element={<RequireAdmin><AdminDocuments /></RequireAdmin>} />
         <Route path="/admin/tasks" element={<RequireAdmin><AdminTasks /></RequireAdmin>} />
         <Route path="/admin/tasks/new" element={<RequireAdmin><TaskForm /></RequireAdmin>} />
         <Route path="/admin/tasks/import" element={<RequireAdmin><TaskImport /></RequireAdmin>} />

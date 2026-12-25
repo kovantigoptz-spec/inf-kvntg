@@ -36,13 +36,13 @@ export default function Dashboard() {
             <NotebookPen className="h-6 w-6 text-primary" aria-hidden /> Домашние задания
           </h2>
           {pendingHomeworks.length === 0 ? (
-            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground">
+            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground snow-cap">
               Все домашние задания выполнены. Новые задания появятся здесь, как только их назначит администратор.
             </div>
           ) : (
             <div className="mt-4 space-y-3">
               {pendingHomeworks.map((h) => (
-                <div key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4">
+                <div key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4 snow-cap">
                   <div className="min-w-0 flex-1 basis-40">
                     <div className="font-medium">{h.name}</div>
                     {h.description && <div className="text-sm text-muted-foreground truncate">{h.description}</div>}
@@ -64,14 +64,14 @@ export default function Dashboard() {
             <ClipboardList className="h-6 w-6 text-primary" aria-hidden /> Назначенные варианты
           </h2>
           {pendingVariants.length === 0 ? (
-            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground">
+            <div className="mt-4 rounded-3xl border bg-card p-6 text-muted-foreground snow-cap">
               Невыполненных вариантов нет. Результаты пройденных работ смотрите в{" "}
               <Link to="/stats" className="text-primary underline underline-offset-2">статистике</Link>.
             </div>
           ) : (
             <div className="mt-4 space-y-3">
               {pendingVariants.map((v) => (
-                <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4">
+                <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card p-4 snow-cap">
                   <div className="min-w-0 flex-1 basis-40">
                     <div className="font-medium">{v.name}</div>
                     {v.description && <div className="text-sm text-muted-foreground truncate">{v.description}</div>}

@@ -299,7 +299,7 @@ export default function AdminHomeworks() {
           <p className="text-muted-foreground">Домашних заданий пока нет. Назначьте первое задание.</p>
         )}
         {homeworks.map((h) => (
-          <div key={h.id} className="rounded-2xl border bg-card p-4">
+          <div key={h.id} className="rounded-2xl border bg-card p-4 snow-cap">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="min-w-0 flex-1 basis-40">
                 <div className="font-medium">{h.name}</div>

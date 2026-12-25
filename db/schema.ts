@@ -297,6 +297,31 @@ export const boards = mysqlTable("boards", {
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
 
+// Текстовые документы учеников (практическое задание «набор и форматирование
+// текста»): черновик (draft) редактируется; при отправке на проверку сервер
+// генерирует .docx, кладёт его в submission_file_blobs и прикрепляет к документу —
+// администратор скачивает файл и проверяет как обычную отправку.
+export const studentDocuments = mysqlTable(
+  "student_documents",
+  {
+    id: serial("id").primaryKey(),
+    studentId: bigint("student_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 255 }).notNull(),
+    // JSON-документ редактора (TipTap)
+    content: mediumtext("content").notNull(),
+    // draft — редактируется; submitted — отправлено на проверку, правки запрещены
+    status: varchar("status", { length: 20 }).notNull().default("draft"),
+    // Ключ сгенерированного .docx в submission_file_blobs (NULL — не отправлен)
+    fileKey: varchar("file_key", { length: 500 }),
+    submittedAt: timestamp("submitted_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+  },
+  (t) => [index("sd_student_idx").on(t.studentId)],
+);
+
 export const admins = mysqlTable("admins", {
   id: serial("id").primaryKey(),
   username: varchar("username", { length: 100 }).notNull().unique(),

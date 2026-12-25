@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Database,
   Dumbbell,
+  FileOutput,
   FileText,
   FolderTree,
   Home,
@@ -13,6 +14,7 @@ import {
   LogOut,
   Menu,
   NotebookPen,
+  PenLine,
   PenTool,
   User,
   Users,
@@ -36,6 +38,7 @@ const ADMIN_ITEMS = [
   { to: "/admin/tasks", label: "Управление заданиями", icon: FileText },
   { to: "/admin/variants", label: "Управление вариантами", icon: ListChecks },
   { to: "/admin/homeworks", label: "Домашние задания", icon: NotebookPen },
+  { to: "/admin/documents", label: "Документы учеников", icon: FileOutput },
   { to: "/admin/students", label: "Пользователи", icon: Users },
   { to: "/admin/board", label: "Доска", icon: PenTool },
 ] as const;
@@ -104,6 +107,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
       <div className="shrink-0 space-y-1 border-t border-border/70 p-3">
         {student && (
+          <SidebarLink to="/editor" label="Текстовый редактор" icon={PenLine} onNavigate={onNavigate} />
+        )}
+        {student && (
           <SidebarLink to="/stats" label="Статистика" icon={BarChart3} onNavigate={onNavigate} />
         )}
         {student && (
@@ -160,12 +166,12 @@ export default function Sidebar() {
   return (
     <>
       {/* Десктоп */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 border-r border-border/60 bg-white/70 backdrop-blur-xl dark:bg-[#0b1226]/80 lg:block">
+      <aside className="snow-cap snow-cap-lg fixed inset-y-0 left-0 z-40 hidden w-60 border-r border-border/60 bg-white/70 backdrop-blur-xl dark:bg-[#0b1226]/80 lg:block">
         <SidebarContent />
       </aside>
 
       {/* Мобильная верхняя плашка */}
-      <div className="glass fixed inset-x-3 top-3 z-40 flex items-center justify-between rounded-full py-2 pl-4 pr-2 lg:hidden">
+      <div className="glass snow-cap snow-cap-sm fixed inset-x-3 top-3 z-40 flex items-center justify-between rounded-full py-2 pl-4 pr-2 lg:hidden">
         <Link to="/" className="flex items-center gap-2 font-bold text-primary">
           <img src="/logo.png" alt="inf_kvntg" className="size-8 rounded-full" />
           <span className="hidden min-[360px]:inline">inf_kvntg</span>
